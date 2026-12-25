@@ -1,0 +1,255 @@
+"""Alertas ("pontos para revisar") extraídos de um replay salvo."""
+
+from __future__ import annotations
+
+import gzip
+import json
+import math
+import re
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query
+
+from db import get_raw_settings
+from replay import REPLAY_DIR, replay_path
+
+router = APIRouter()
+
+GRENADE_LABELS = {
+    "smokegrenade": "smoke",
+    "flashbang": "flashbang",
+    "hegrenade": "HE",
+    "molotov": "molotov",
+    "incgrenade": "incendiária",
+    "decoy": "decoy",
+}
+
+ALERT_LABELS = {
+    "isolated_death": "Morte isolada",
+    "empty_flash": "Flash sem cegar inimigo",
+    "zero_dmg_he": "HE sem dano",
+    "grenade_death": "Morte com granada na mão",
+}
+
+
+def _resolve_replay(replay_id: str):
+    if replay_id == "latest":
+        files = sorted(REPLAY_DIR.glob("*.json.gz"), key=lambda p: p.stat().st_mtime)
+        if not files:
+            return None, None
+        path = files[-1]
+        return path.name.replace(".json.gz", ""), path
+    if re.fullmatch(r"[0-9a-f]{64}", replay_id):
+        path = replay_path(replay_id)
+        if path.is_file():
+            return replay_id, path
+    return None, None
+
+
+def _frame_at(frames: list[dict[str, Any]], target_t: float) -> dict[str, Any] | None:
+    best = None
+    for f in frames:
+        if f["t"] <= target_t:
+            best = f
+        else:
+            break
+    return best
+
+
+def _nearest_ally(victim_id: str, victim_side: str, vx: float, vy: float, frame_players: list[dict[str, Any]]):
+    best_dist = None
+    best_name = None
+    alive_allies = 0
+    for p in frame_players:
+        if str(p.get("id")) == victim_id or p.get("side") != victim_side or (p.get("hp") or 0) <= 0:
+            continue
+        alive_allies += 1
+        d = math.hypot(p["x"] - vx, p["y"] - vy)
+        if best_dist is None or d < best_dist:
+            best_dist = d
+            best_name = p.get("name") or "?"
+    return alive_allies, best_dist, best_name
+
+
+@router.get("/api/alerts")
+def get_alerts(
+    replay_id: str = Query(default="latest"),
+    player_id: str = Query(default=""),
+    iso_dist: float = Query(default=750.0, ge=250.0, le=2000.0),
+):
+    rid, path = _resolve_replay(replay_id)
+    if path is None or rid is None:
+        raise HTTPException(404, "Replay não encontrado. Importe ou analise uma demo primeiro.")
+
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        data = json.load(f)
+
+    rounds = data.get("rounds") or []
+    raw = get_raw_settings()
+    default_sid = (raw.get("steam_id64") or "").strip()
+
+    players_map: dict[str, str] = {}
+    for r in rounds:
+        frames = r.get("frames") or []
+        if frames:
+            for p in frames[0].get("players") or []:
+                pid = str(p.get("id") or "")
+                if pid:
+                    players_map[pid] = p.get("name") or pid
+
+    selected_pid = player_id.strip()
+    if selected_pid == "":
+        selected_pid = default_sid if default_sid in players_map else "all"
+
+    def match_player(pid: str | None) -> bool:
+        if selected_pid == "all":
+            return True
+        return pid is not None and str(pid) == selected_pid
+
+    items: list[dict[str, Any]] = []
+    summary = {k: 0 for k in ALERT_LABELS}
+    has_detailed_events = False
+
+    for r in rounds:
+        rn = r.get("round")
+        frames = r.get("frames") or []
+        ev = r.get("events") or {}
+
+        # 1) Kills: morte isolada & morte com granada na mão
+        for k in ev.get("kills") or []:
+            vid = k.get("victim_id")
+            if not match_player(vid):
+                continue
+            vname = k.get("victim") or "?"
+            vside = k.get("victim_side") or ""
+            kt = float(k.get("t") or 0.0)
+            seek_t = round(max(0.0, kt - 2.0), 1)
+            vx, vy = k.get("vx"), k.get("vy")
+
+            # Morte com granada na mão
+            vw = (k.get("victim_weapon") or "").lower()
+            if "victim_weapon" in k:
+                has_detailed_events = True
+            if vw in GRENADE_LABELS:
+                glabel = GRENADE_LABELS[vw]
+                items.append({
+                    "type": "grenade_death",
+                    "label": ALERT_LABELS["grenade_death"],
+                    "round": rn,
+                    "t": round(kt, 1),
+                    "seek_t": seek_t,
+                    "player_id": str(vid),
+                    "player_name": vname,
+                    "side": vside,
+                    "reason": (
+                        f"Morreu segurando {glabel} (para {k.get('attacker') or '?'}). "
+                        "Vale revisar se estava em área exposta ou se dava para puxar antes com cobertura."
+                    ),
+                })
+                summary["grenade_death"] += 1
+
+            # Morte isolada (sem possibilidade de troca)
+            if not k.get("trade") and vx is not None and vy is not None and frames:
+                cf = _frame_at(frames, kt)
+                if cf:
+                    alive_allies, best_dist, best_name = _nearest_ally(
+                        str(vid), vside, vx, vy, cf.get("players") or []
+                    )
+                    if alive_allies > 0 and best_dist is not None and best_dist > iso_dist:
+                        items.append({
+                            "type": "isolated_death",
+                            "label": ALERT_LABELS["isolated_death"],
+                            "round": rn,
+                            "t": round(kt, 1),
+                            "seek_t": seek_t,
+                            "player_id": str(vid),
+                            "player_name": vname,
+                            "side": vside,
+                            "reason": (
+                                f"Aliado vivo mais próximo ({best_name}) estava a {round(best_dist)} u.j. "
+                                f"(acima de {round(iso_dist)} u.j.). "
+                                "Pode fazer sentido em lurk ou coleta de informação — revise se dava para jogar mais próximo para troca."
+                            ),
+                        })
+                        summary["isolated_death"] += 1
+
+        # 2) Flashes sem cegar inimigo
+        for fl in ev.get("flashes") or []:
+            if "enemy_blinds" not in fl:
+                continue
+            has_detailed_events = True
+            tid = fl.get("thrower_id")
+            if not match_player(tid):
+                continue
+            if int(fl.get("enemy_blinds") or 0) == 0:
+                ft = float(fl.get("t") or 0.0)
+                team_note = (
+                    f" ({fl['team_blinds']} aliado(s) cegado(s))"
+                    if int(fl.get("team_blinds") or 0) > 0
+                    else ""
+                )
+                items.append({
+                    "type": "empty_flash",
+                    "label": ALERT_LABELS["empty_flash"],
+                    "round": rn,
+                    "t": round(ft, 1),
+                    "seek_t": round(max(0.0, ft - 2.0), 1),
+                    "player_id": str(tid) if tid else "",
+                    "player_name": fl.get("thrower") or "?",
+                    "side": fl.get("side") or "",
+                    "reason": (
+                        f"Nenhum inimigo cegado (≥0,2s) próximo à explosão{team_note}. "
+                        "Às vezes uma flash serve para forçar recuo ou checar posição — revise o timing e o ângulo."
+                    ),
+                })
+                summary["empty_flash"] += 1
+
+        # 3) HEs sem dano
+        for he in ev.get("hes") or []:
+            if "enemy_dmg" not in he:
+                continue
+            has_detailed_events = True
+            tid = he.get("thrower_id")
+            if not match_player(tid):
+                continue
+            if int(he.get("enemy_dmg") or 0) == 0:
+                ht = float(he.get("t") or 0.0)
+                items.append({
+                    "type": "zero_dmg_he",
+                    "label": ALERT_LABELS["zero_dmg_he"],
+                    "round": rn,
+                    "t": round(ht, 1),
+                    "seek_t": round(max(0.0, ht - 2.0), 1),
+                    "player_id": str(tid) if tid else "",
+                    "player_name": he.get("thrower") or "?",
+                    "side": he.get("side") or "",
+                    "reason": (
+                        "Nenhum dano registrado em inimigos. "
+                        "Pode ter sido usada para abrir smoke ou negar espaço — revise se havia outra oportunidade."
+                    ),
+                })
+                summary["zero_dmg_he"] += 1
+
+    items.sort(key=lambda x: (x["round"], x["t"]))
+
+    players = [
+        {"id": pid, "name": name}
+        for pid, name in sorted(players_map.items(), key=lambda kv: kv[1].lower())
+    ]
+
+    return {
+        "replay_id": rid,
+        "map": data.get("map"),
+        "sample_rounds": len(rounds),
+        "selected_player_id": selected_pid,
+        "iso_dist": iso_dist,
+        "has_detailed_events": has_detailed_events,
+        "players": players,
+        "summary": summary,
+        "total": len(items),
+        "items": items,
+        "disclaimer": (
+            "Estes alertas são pontos para revisar, não erros absolutos. "
+            "Contexto do round (lurk, fake, economia, pressão de tempo ou controle de espaço) pode justificar cada jogada."
+        ),
+    }
