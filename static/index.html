@@ -12,14 +12,14 @@
       theme: {
         extend: {
           colors: {
-            bg: '#0f1621',
-            surface: '#17202e',
-            panel: '#1e293b',
-            border: '#2c3a4f',
-            primary: '#3b82f6',
+            bg: '#0b0b0d',
+            surface: '#141416',
+            panel: '#1d1c1f',
+            border: '#34302a',
+            primary: '#d4af37',
             pos: '#22c55e',
             neg: '#ef4444',
-            muted: '#94a3b8'
+            muted: '#a19d94'
           }
         }
       }
@@ -30,19 +30,20 @@
   <script src="/static/metrics_meta.js"></script>
   <style>
     [v-cloak] { display: none; }
-    body { background: #0f1621; color: #e2e8f0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    body { background: #0b0b0d; color: #ece8df; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
     .fade-enter-active, .fade-leave-active { transition: opacity 0.18s ease; }
     .fade-enter-from, .fade-leave-to { opacity: 0; }
+    .bg-primary { color: #0b0b0d !important; }
     .tabular-nums { font-variant-numeric: tabular-nums; }
     .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
-    .scrollbar-thin::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #453f33; border-radius: 3px; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
   <div id="app" v-cloak class="flex-1 flex flex-col">
     <!-- Top Header -->
     <header class="bg-surface border-b border-border sticky top-0 z-30">
-      <div class="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
+      <div class="max-w-[1920px] mx-auto px-4 h-14 flex items-center justify-between gap-4">
         <div class="flex items-center gap-3 cursor-pointer" @click="activeTab = match ? 'analysis' : 'import'">
           <img src="/static/favicon.svg?v=3" alt="CS2 Stats Tracker" class="w-9 h-9 rounded-lg border border-border/80" />
           <div>
@@ -68,7 +69,7 @@
         </nav>
 
         <div class="hidden sm:flex items-center gap-2 text-xs text-muted">
-          <span v-if="match" class="px-2 py-1 rounded bg-panel border border-border text-slate-200">
+          <span v-if="match" class="px-2 py-1 rounded bg-panel border border-border text-stone-200">
             {{ match.map }} · {{ match.score[0] }}–{{ match.score[1] }}
           </span>
           <span v-if="match && match.from_cache" class="px-2 py-1 rounded bg-primary/15 text-primary border border-primary/30">
@@ -79,7 +80,7 @@
     </header>
 
     <!-- Main Container -->
-    <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1 space-y-6">
+    <main class="max-w-[1920px] w-full mx-auto px-4 lg:px-8 py-6 flex-1 space-y-6">
       <!-- Global Status / Error Banner -->
       <div v-if="loading" class="bg-panel border border-primary/40 rounded-lg p-4 flex items-center gap-3">
         <div class="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
@@ -92,7 +93,7 @@
       <div v-if="errorMsg" class="bg-neg/10 border border-neg/40 rounded-lg p-4 flex items-start justify-between gap-4">
         <div>
           <p class="text-sm font-semibold text-neg">Erro</p>
-          <p class="text-sm text-slate-200 mt-0.5">{{ errorMsg }}</p>
+          <p class="text-sm text-stone-200 mt-0.5">{{ errorMsg }}</p>
           <p v-if="errorHint" class="text-xs text-muted mt-1">{{ errorHint }}</p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -131,7 +132,7 @@
               <input ref="fileInput" type="file" accept=".dem,.bz2" class="hidden" @change="onFileSelected" />
               <div class="w-12 h-12 rounded-full bg-primary/15 text-primary mx-auto mb-3 flex items-center justify-center text-xl">↑</div>
               <p class="text-sm font-medium text-white">Clique para selecionar ou arraste uma demo aqui</p>
-              <p class="text-xs text-muted mt-1">Suporta arquivos <code class="text-slate-300">.dem</code> e compactados <code class="text-slate-300">.dem.bz2</code> (extração segura com limite de tamanho).</p>
+              <p class="text-xs text-muted mt-1">Suporta arquivos <code class="text-stone-300">.dem</code> e compactados <code class="text-stone-300">.dem.bz2</code> (extração segura com limite de tamanho).</p>
             </div>
 
             <!-- Replays locais -->
@@ -160,7 +161,7 @@
                     <p class="text-xs text-muted">{{ rf.size_mb }} MB · {{ rf.modified_at }} <span v-if="rf.compressed" class="text-primary">(compactada)</span></p>
                   </div>
                   <button @click="analyzeLocalReplay(rf.filename)" :disabled="loading"
-                          class="px-3 py-1.5 rounded bg-primary hover:bg-blue-500 text-xs font-medium text-white shrink-0">
+                          class="px-3 py-1.5 rounded bg-primary hover:brightness-110 text-xs font-medium text-white shrink-0">
                     Analisar
                   </button>
                 </div>
@@ -206,7 +207,7 @@
                 Sincronizar códigos da Steam
               </button>
               <button v-if="!settingsReady" @click="activeTab = 'settings'"
-                      class="w-full py-1.5 rounded bg-panel hover:bg-border text-xs text-slate-200 border border-border">
+                      class="w-full py-1.5 rounded bg-panel hover:bg-border text-xs text-stone-200 border border-border">
                 Configurar credenciais Steam
               </button>
 
@@ -272,7 +273,7 @@
               <option v-for="c in currentCategories" :key="c.id" :value="c.id">{{ c.title }}</option>
             </select>
 
-            <button @click="expandAllCategories" class="px-3 py-1.5 rounded-lg bg-panel hover:bg-border border border-border text-xs text-slate-200">
+            <button @click="expandAllCategories" class="px-3 py-1.5 rounded-lg bg-panel hover:bg-border border border-border text-xs text-stone-200">
               {{ allCategoriesExpanded ? 'Recolher todas' : 'Expandir todas' }}
             </button>
           </div>
@@ -316,9 +317,9 @@
                   </td>
                   <td class="text-center px-2 py-2 tabular-nums text-white">{{ fmt(getProfile(p).summary.kills) }}</td>
                   <td class="text-center px-2 py-2 tabular-nums text-muted">{{ fmt(getProfile(p).summary.assists) }}</td>
-                  <td class="text-center px-2 py-2 tabular-nums text-slate-300">{{ fmt(getProfile(p).summary.deaths) }}</td>
-                  <td class="text-center px-2 py-2 tabular-nums text-slate-200">{{ fmt(getProfile(p).summary.adr) }}</td>
-                  <td class="text-center px-2 py-2 tabular-nums text-slate-200">{{ fmt(getProfile(p).summary.kast_pct, '%') }}</td>
+                  <td class="text-center px-2 py-2 tabular-nums text-stone-300">{{ fmt(getProfile(p).summary.deaths) }}</td>
+                  <td class="text-center px-2 py-2 tabular-nums text-stone-200">{{ fmt(getProfile(p).summary.adr) }}</td>
+                  <td class="text-center px-2 py-2 tabular-nums text-stone-200">{{ fmt(getProfile(p).summary.kast_pct, '%') }}</td>
                   <td class="text-center px-2 py-2 tabular-nums text-muted">{{ fmt(getProfile(p).summary.hs_pct, '%') }}</td>
                   <td class="text-center px-2 py-2 tabular-nums font-medium" :class="swingClass(getProfile(p).summary.round_swing_est)">
                     {{ fmtSigned(getProfile(p).summary.round_swing_est, '%') }}
@@ -348,7 +349,7 @@
                   <h2 class="text-xl font-bold text-white">{{ selectedPlayer.name }}</h2>
                   <p class="text-xs text-muted font-mono">SteamID: {{ selectedPlayer.steamid }}</p>
                   <div class="flex items-center gap-2 mt-1">
-                    <span class="px-2 py-0.5 rounded text-[11px] bg-panel border border-border text-slate-200">
+                    <span class="px-2 py-0.5 rounded text-[11px] bg-panel border border-border text-stone-200">
                       Time {{ selectedPlayer.team }}
                     </span>
                     <span class="px-2 py-0.5 rounded text-[11px] bg-primary/15 text-primary border border-primary/30">
@@ -390,7 +391,7 @@
             </div>
 
             <!-- Main Metric Cards -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 2xl:grid-cols-6 gap-3">
               <div v-for="card in summaryCards" :key="card.key" class="bg-bg/70 border border-border rounded-lg p-3 space-y-2">
                 <div class="flex items-center justify-between text-[11px] text-muted">
                   <span class="truncate">{{ card.label }}</span>
@@ -413,7 +414,7 @@
         </div>
 
         <!-- 7 Expandable Categories (Initially Collapsed) -->
-        <div class="space-y-3">
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start">
           <div v-for="cat in filteredCategories" :key="cat.id"
                class="bg-surface border border-border rounded-xl overflow-hidden">
             <button @click="toggleCategory(cat.id)"
@@ -436,7 +437,7 @@
               <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
                 <div v-for="m in cat.metrics" :key="m.key" class="space-y-1">
                   <div class="flex items-center justify-between text-xs">
-                    <div class="flex items-center gap-1.5 text-slate-300">
+                    <div class="flex items-center gap-1.5 text-stone-300">
                       <span>{{ m.label }}</span>
                       <button @click="openTooltip(m.key, $event)" class="text-muted hover:text-primary text-[11px]">ⓘ</button>
                       <span v-if="m.kind === 'estimada'" class="text-[9px] px-1 rounded bg-primary/15 text-primary border border-primary/20">est.</span>
@@ -467,7 +468,7 @@
           <!-- Lista de eliminações/mortes com botão "Ver no replay" -->
           <div class="border-t border-border pt-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-300">
+              <h4 class="text-xs font-semibold uppercase tracking-wide text-stone-300">
                 Kills e mortes ({{ filteredRoundDeaths.length }})
               </h4>
               <div class="flex items-center gap-1 text-[11px]">
@@ -496,14 +497,14 @@
               <div v-for="(ev, idx) in filteredRoundDeaths" :key="`${ev.round_num}-${ev.tick}-${idx}`"
                    class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-panel/40">
                 <div class="flex items-center gap-2 min-w-0">
-                  <span class="px-1.5 py-0.5 rounded bg-panel border border-border text-slate-300 font-semibold tabular-nums">
+                  <span class="px-1.5 py-0.5 rounded bg-panel border border-border text-stone-300 font-semibold tabular-nums">
                     R{{ ev.round_num }}
                   </span>
                   <span class="text-muted tabular-nums w-11">{{ ev.time_s }}s</span>
-                  <span class="text-slate-200 truncate">
+                  <span class="text-stone-200 truncate">
                     <strong class="text-white">{{ ev.attacker_name }}</strong>
                     <span class="text-muted mx-1">[{{ ev.weapon || '?' }}<span v-if="ev.headshot"> · HS</span>]</span>
-                    <strong :class="ev.is_player_death ? 'text-neg' : 'text-slate-200'">{{ ev.victim_name }}</strong>
+                    <strong :class="ev.is_player_death ? 'text-neg' : 'text-stone-200'">{{ ev.victim_name }}</strong>
                   </span>
                   <span v-if="ev.is_trade" class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">trade</span>
                   <span v-if="ev.is_opening" class="text-[10px] px-1.5 py-0.5 rounded bg-primary/15 text-primary border border-primary/30">opening</span>
@@ -553,7 +554,7 @@
               </thead>
               <tbody class="divide-y divide-border/60">
                 <tr v-for="row in comparisonRows" :key="row.label">
-                  <td class="py-2 text-slate-300">{{ row.label }}</td>
+                  <td class="py-2 text-stone-300">{{ row.label }}</td>
                   <td class="py-2 text-center tabular-nums font-semibold text-white">{{ row.a }}</td>
                   <td class="py-2 text-center tabular-nums font-semibold text-white">{{ row.b }}</td>
                 </tr>
@@ -564,7 +565,7 @@
       </section>
 
       <!-- TAB 4: CONFIGURAÇÕES -->
-      <section v-show="activeTab === 'settings'" class="max-w-3xl space-y-6">
+      <section v-show="activeTab === 'settings'" class="w-full max-w-5xl mx-auto space-y-6">
         <div class="bg-surface border border-border rounded-xl p-6 space-y-5">
           <div>
             <h2 class="text-lg font-semibold text-white">Configurações da Conta & Local</h2>
@@ -575,17 +576,17 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="space-y-1">
-              <label class="text-xs text-slate-300 font-medium">SteamID64</label>
+              <label class="text-xs text-stone-300 font-medium">SteamID64</label>
               <input v-model="settingsForm.steam_id64" placeholder="7656119..."
                      class="w-full bg-bg border border-border rounded px-3 py-2 text-sm text-white" />
             </div>
             <div class="space-y-1">
-              <label class="text-xs text-slate-300 font-medium">Share code recente conhecido</label>
+              <label class="text-xs text-stone-300 font-medium">Share code recente conhecido</label>
               <input v-model="settingsForm.known_share_code" placeholder="CSGO-xxxxx-..."
                      class="w-full bg-bg border border-border rounded px-3 py-2 text-sm text-white" />
             </div>
             <div class="space-y-1">
-              <label class="text-xs text-slate-300 font-medium">
+              <label class="text-xs text-stone-300 font-medium">
                 Steam Web API Key
                 <span v-if="settings.has_steam_api_key" class="text-pos ml-1">(salva)</span>
               </label>
@@ -594,7 +595,7 @@
                      class="w-full bg-bg border border-border rounded px-3 py-2 text-sm text-white" />
             </div>
             <div class="space-y-1">
-              <label class="text-xs text-slate-300 font-medium">
+              <label class="text-xs text-stone-300 font-medium">
                 Game Authentication Code
                 <span v-if="settings.has_steam_auth_code" class="text-pos ml-1">(salvo)</span>
               </label>
@@ -605,25 +606,25 @@
           </div>
 
           <div class="space-y-1">
-            <label class="text-xs text-slate-300 font-medium">Pasta de replays do CS2</label>
+            <label class="text-xs text-stone-300 font-medium">Pasta de replays do CS2</label>
             <input v-model="settingsForm.replays_dir"
                    class="w-full bg-bg border border-border rounded px-3 py-2 text-sm text-white font-mono" />
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="space-y-1">
-              <label class="text-xs text-slate-300 font-medium">Janela padrão de trade (segundos)</label>
+              <label class="text-xs text-stone-300 font-medium">Janela padrão de trade (segundos)</label>
               <input v-model.number="settingsForm.trade_window_s" type="number" min="1" max="15" step="0.5"
                      class="w-full bg-bg border border-border rounded px-3 py-2 text-sm text-white" />
             </div>
             <div class="flex items-center gap-2 pt-6">
               <input id="cacheToggle" type="checkbox" v-model="settingsForm.cache_enabled" class="rounded" />
-              <label for="cacheToggle" class="text-sm text-slate-200">Usar cache temporário em SQLite</label>
+              <label for="cacheToggle" class="text-sm text-stone-200">Usar cache temporário em SQLite</label>
             </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-border">
-            <button @click="saveSettings" class="px-4 py-2 rounded bg-primary hover:bg-blue-500 text-sm font-medium text-white">
+            <button @click="saveSettings" class="px-4 py-2 rounded bg-primary hover:brightness-110 text-sm font-medium text-white">
               Salvar configurações
             </button>
             <button @click="testSteam" class="px-4 py-2 rounded bg-panel hover:bg-border border border-border text-sm text-white">
@@ -648,18 +649,18 @@
               <p class="text-xs text-muted">Movimentação e direção da mira dos jogadores no minimapa.</p>
             </div>
             <div v-if="replayUrl" class="flex items-center gap-2 text-xs">
-              <span v-if="match" class="px-2 py-1 rounded bg-panel border border-border text-slate-200">
+              <span v-if="match" class="px-2 py-1 rounded bg-panel border border-border text-stone-200">
                 {{ match.map }} · {{ match.total_rounds }} rounds
               </span>
               <a :href="replayUrl" target="_blank" rel="noopener"
-                 class="px-3 py-1.5 rounded bg-panel hover:bg-border border border-border text-slate-200 transition-colors">
+                 class="px-3 py-1.5 rounded bg-panel hover:bg-border border border-border text-stone-200 transition-colors">
                 Abrir em nova aba ↗
               </a>
             </div>
           </div>
 
           <div v-if="replayUrl" class="rounded-lg overflow-hidden border border-border bg-bg">
-            <iframe :src="replayUrl" class="w-full border-0 block" style="height: 82vh; min-height: 620px;" title="Replay 2D"></iframe>
+            <iframe :src="replayUrl" class="w-full border-0 block" style="height: calc(100vh - 150px); min-height: 620px;" title="Replay 2D"></iframe>
           </div>
           <div v-else class="rounded-lg border border-border bg-bg p-8 text-center text-sm text-muted">
             Importe ou analise uma demo para visualizar o replay 2D.
@@ -676,7 +677,7 @@
               <p class="text-xs text-muted">Trajetos, mapas de calor, locais de morte e comparação entre rounds ganhos e perdidos.</p>
             </div>
             <div v-if="patternsData" class="flex flex-wrap items-center gap-2 text-xs">
-              <span class="px-2.5 py-1 rounded bg-panel border border-border text-slate-200 tabular-nums">
+              <span class="px-2.5 py-1 rounded bg-panel border border-border text-stone-200 tabular-nums">
                 Amostra: <strong>{{ patternsData.sample.matches }}</strong> partida(s) ·
                 <strong>{{ patternsData.sample.rounds_total }}</strong> rounds
                 (<span class="text-pos">{{ patternsData.sample.rounds_won }}G</span> /
@@ -737,7 +738,7 @@
               </select>
             </div>
 
-            <button @click="loadPatternsData" class="px-3 py-1.5 rounded bg-panel hover:bg-border border border-border text-xs text-slate-200">
+            <button @click="loadPatternsData" class="px-3 py-1.5 rounded bg-panel hover:bg-border border border-border text-xs text-stone-200">
               Atualizar
             </button>
           </div>
@@ -783,7 +784,7 @@
 
               <div class="rounded-lg border border-border bg-bg p-2 flex justify-center">
                 <canvas ref="patternsCanvasEl" width="1024" height="1024"
-                        class="w-full max-w-[640px] aspect-square rounded"></canvas>
+                        class="w-full max-w-[900px] aspect-square rounded"></canvas>
               </div>
               <p class="text-[11px] text-muted text-center">
                 <span class="text-pos font-semibold">● Verde</span>: rounds ganhos ·
@@ -805,27 +806,27 @@
                   </thead>
                   <tbody class="divide-y divide-border/50 tabular-nums">
                     <tr>
-                      <td class="py-2 text-slate-300">Tempo vivo médio</td>
+                      <td class="py-2 text-stone-300">Tempo vivo médio</td>
                       <td class="py-2 text-right font-semibold text-white">{{ patternsData.comparison.won.time_alive_avg_s ?? 'N/D' }}s</td>
                       <td class="py-2 text-right font-semibold text-white">{{ patternsData.comparison.lost.time_alive_avg_s ?? 'N/D' }}s</td>
                     </tr>
                     <tr>
-                      <td class="py-2 text-slate-300">Taxa de morte</td>
+                      <td class="py-2 text-stone-300">Taxa de morte</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.won.death_rate_pct ?? 'N/D' }}%</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.lost.death_rate_pct ?? 'N/D' }}%</td>
                     </tr>
                     <tr>
-                      <td class="py-2 text-slate-300">Tempo médio da morte</td>
+                      <td class="py-2 text-stone-300">Tempo médio da morte</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.won.death_time_avg_s !== null ? patternsData.comparison.won.death_time_avg_s + 's' : 'N/D' }}</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.lost.death_time_avg_s !== null ? patternsData.comparison.lost.death_time_avg_s + 's' : 'N/D' }}</td>
                     </tr>
                     <tr>
-                      <td class="py-2 text-slate-300">Dist. média do aliado</td>
+                      <td class="py-2 text-stone-300">Dist. média do aliado</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.won.ally_dist_avg ?? 'N/D' }}</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.lost.ally_dist_avg ?? 'N/D' }}</td>
                     </tr>
                     <tr v-for="ck in ['15', '30', '45']" :key="ck">
-                      <td class="py-2 text-slate-300">Aos {{ ck }}s (vivo / dist.)</td>
+                      <td class="py-2 text-stone-300">Aos {{ ck }}s (vivo / dist.)</td>
                       <td class="py-2 text-right text-white">
                         {{ patternsData.comparison.won.checkpoints[ck]?.alive_pct ?? 'N/D' }}% ·
                         {{ patternsData.comparison.won.checkpoints[ck]?.ally_dist_avg ?? 'N/D' }}
@@ -836,22 +837,22 @@
                       </td>
                     </tr>
                     <tr>
-                      <td class="py-2 text-slate-300">Smokes / round</td>
+                      <td class="py-2 text-stone-300">Smokes / round</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.won.grenades_per_round.smoke ?? 'N/D' }}</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.lost.grenades_per_round.smoke ?? 'N/D' }}</td>
                     </tr>
                     <tr>
-                      <td class="py-2 text-slate-300">Molotovs / round</td>
+                      <td class="py-2 text-stone-300">Molotovs / round</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.won.grenades_per_round.fire ?? 'N/D' }}</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.lost.grenades_per_round.fire ?? 'N/D' }}</td>
                     </tr>
                     <tr>
-                      <td class="py-2 text-slate-300">Flashes / round</td>
+                      <td class="py-2 text-stone-300">Flashes / round</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.won.grenades_per_round.flash ?? 'N/D' }}</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.lost.grenades_per_round.flash ?? 'N/D' }}</td>
                     </tr>
                     <tr>
-                      <td class="py-2 text-slate-300">HEs / round</td>
+                      <td class="py-2 text-stone-300">HEs / round</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.won.grenades_per_round.he ?? 'N/D' }}</td>
                       <td class="py-2 text-right text-white">{{ patternsData.comparison.lost.grenades_per_round.he ?? 'N/D' }}</td>
                     </tr>
@@ -886,7 +887,7 @@
                 {{ alertsData?.disclaimer || 'Sugestões automáticas para revisão no replay — o contexto do round sempre importa.' }}
               </p>
             </div>
-            <span v-if="alertsData" class="px-2.5 py-1 rounded bg-panel border border-border text-xs text-slate-200 tabular-nums">
+            <span v-if="alertsData" class="px-2.5 py-1 rounded bg-panel border border-border text-xs text-stone-200 tabular-nums">
               {{ alertsData.map }} · {{ alertsData.sample_rounds }} rounds · {{ filteredAlertItems.length }} ponto(s)
             </span>
           </div>
@@ -919,7 +920,7 @@
                      class="w-24 bg-bg border border-border rounded px-2.5 py-1.5 text-sm text-white text-center tabular-nums" />
             </div>
 
-            <button @click="loadAlerts" class="px-3 py-1.5 rounded bg-panel hover:bg-border border border-border text-xs text-slate-200">
+            <button @click="loadAlerts" class="px-3 py-1.5 rounded bg-panel hover:bg-border border border-border text-xs text-stone-200">
               Atualizar
             </button>
           </div>
@@ -963,7 +964,7 @@
           </div>
 
           <!-- Lista de pontos para revisar -->
-          <div v-if="alertsData" class="border border-border rounded-lg divide-y divide-border/60 bg-bg/40 max-h-[520px] overflow-y-auto scrollbar-thin">
+          <div v-if="alertsData" class="border border-border rounded-lg divide-y divide-border/60 bg-bg/40 max-h-[65vh] overflow-y-auto scrollbar-thin">
             <div v-if="!filteredAlertItems.length" class="p-6 text-center text-sm text-muted">
               Nenhum ponto para revisar encontrado com estes filtros.
             </div>
@@ -974,13 +975,13 @@
                   <span class="px-2 py-0.5 rounded border text-[11px] font-medium" :class="alertBadgeClass(item.type)">
                     {{ item.label }}
                   </span>
-                  <span class="px-1.5 py-0.5 rounded bg-panel border border-border text-slate-200 font-semibold tabular-nums">
+                  <span class="px-1.5 py-0.5 rounded bg-panel border border-border text-stone-200 font-semibold tabular-nums">
                     R{{ item.round }} · {{ item.t }}s
                   </span>
                   <span class="font-semibold text-white">{{ item.player_name }}</span>
                   <span class="text-[11px] text-muted">{{ item.side === 'terrorist' ? 'TR' : (item.side === 'counter-terrorist' ? 'CT' : '') }}</span>
                 </div>
-                <p class="text-xs text-slate-300 leading-relaxed">{{ item.reason }}</p>
+                <p class="text-xs text-stone-300 leading-relaxed">{{ item.reason }}</p>
               </div>
               <button @click="openReplayAt(item.round, item.t)"
                       class="px-3 py-1.5 rounded bg-primary/15 hover:bg-primary text-primary hover:text-white border border-primary/30 text-xs font-medium transition-colors shrink-0">
@@ -1005,7 +1006,7 @@
           </div>
           <button @click="activeTooltip = null" class="text-muted hover:text-white text-lg leading-none">✕</button>
         </div>
-        <div class="text-xs space-y-2 text-slate-200 leading-relaxed">
+        <div class="text-xs space-y-2 text-stone-200 leading-relaxed">
           <p><strong class="text-white">O que representa:</strong> {{ activeTooltip.what }}</p>
           <p><strong class="text-white">Como é calculada:</strong> {{ activeTooltip.calc }}</p>
           <p><strong class="text-white">Interpretação:</strong> {{ activeTooltip.interp }}</p>
@@ -1014,6 +1015,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=4"></script>
+  <script src="/static/app.js?v=5"></script>
 </body>
 </html>

@@ -439,7 +439,7 @@ createApp({
           const grad = ctx.createRadialGradient(x, y, 0, x, y, 22);
           grad.addColorStop(0, 'rgba(239, 68, 68, 0.10)');
           grad.addColorStop(0.5, 'rgba(245, 158, 11, 0.04)');
-          grad.addColorStop(1, 'rgba(59, 130, 246, 0)');
+          grad.addColorStop(1, 'rgba(212, 175, 55, 0)');
           ctx.fillStyle = grad;
           ctx.beginPath();
           ctx.arc(x, y, 22, 0, Math.PI * 2);
@@ -484,7 +484,7 @@ createApp({
           const [x, y] = toPx(p.x, p.y);
           ctx.save();
           ctx.fillStyle = p.won ? 'rgba(34, 197, 94, 0.85)' : 'rgba(239, 68, 68, 0.85)';
-          ctx.strokeStyle = '#0f1621';
+          ctx.strokeStyle = '#0b0b0d';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.arc(x, y, 10, 0, Math.PI * 2);
@@ -722,19 +722,19 @@ createApp({
         radar: {
           indicator: cats.map(c => ({ name: c.title, max: 100 })),
           splitNumber: 4,
-          axisName: { color: '#cbd5e1', fontSize: 11 },
-          splitLine: { lineStyle: { color: '#2c3a4f' } },
-          splitArea: { areaStyle: { color: ['#0f1621', '#17202e'] } },
-          axisLine: { lineStyle: { color: '#2c3a4f' } },
+          axisName: { color: '#d3cec3', fontSize: 11 },
+          splitLine: { lineStyle: { color: '#34302a' } },
+          splitArea: { areaStyle: { color: ['#0b0b0d', '#141416'] } },
+          axisLine: { lineStyle: { color: '#34302a' } },
         },
         series: [{
           type: 'radar',
           data: [{
             value: cats.map(c => c.score ?? 0),
             name: this.selectedPlayer?.name || 'Jogador',
-            areaStyle: { color: 'rgba(59, 130, 246, 0.25)' },
-            lineStyle: { color: '#3b82f6', width: 2 },
-            itemStyle: { color: '#3b82f6' },
+            areaStyle: { color: 'rgba(212, 175, 55, 0.25)' },
+            lineStyle: { color: '#d4af37', width: 2 },
+            itemStyle: { color: '#d4af37' },
           }],
         }],
       });
@@ -766,15 +766,15 @@ createApp({
         xAxis: {
           type: 'category',
           data: rounds.map(r => `R${r.round_num}`),
-          axisLabel: { color: '#94a3b8', fontSize: 10 },
-          axisLine: { lineStyle: { color: '#2c3a4f' } },
+          axisLabel: { color: '#a19d94', fontSize: 10 },
+          axisLine: { lineStyle: { color: '#34302a' } },
         },
         yAxis: {
           type: 'value',
           name: 'Kills',
-          nameTextStyle: { color: '#94a3b8', fontSize: 10 },
-          axisLabel: { color: '#94a3b8', fontSize: 10 },
-          splitLine: { lineStyle: { color: '#1e293b' } },
+          nameTextStyle: { color: '#a19d94', fontSize: 10 },
+          axisLabel: { color: '#a19d94', fontSize: 10 },
+          splitLine: { lineStyle: { color: '#1d1c1f' } },
         },
         series: [{
           type: 'bar',
@@ -798,26 +798,26 @@ createApp({
       this.charts.compare.setOption({
         backgroundColor: 'transparent',
         tooltip: { trigger: 'axis' },
-        legend: { textStyle: { color: '#cbd5e1' }, top: 0 },
+        legend: { textStyle: { color: '#d3cec3' }, top: 0 },
         grid: { left: 36, right: 20, top: 36, bottom: 32 },
         xAxis: {
           type: 'category',
           data: catsA.map(c => c.title),
-          axisLabel: { color: '#94a3b8', fontSize: 10 },
-          axisLine: { lineStyle: { color: '#2c3a4f' } },
+          axisLabel: { color: '#a19d94', fontSize: 10 },
+          axisLine: { lineStyle: { color: '#34302a' } },
         },
         yAxis: {
           type: 'value',
           max: 100,
-          axisLabel: { color: '#94a3b8', fontSize: 10 },
-          splitLine: { lineStyle: { color: '#1e293b' } },
+          axisLabel: { color: '#a19d94', fontSize: 10 },
+          splitLine: { lineStyle: { color: '#1d1c1f' } },
         },
         series: [
           {
             name: this.playerA.name,
             type: 'bar',
             data: catsA.map(c => c.score ?? 0),
-            itemStyle: { color: '#3b82f6', borderRadius: [3, 3, 0, 0] },
+            itemStyle: { color: '#d4af37', borderRadius: [3, 3, 0, 0] },
           },
           {
             name: this.playerB.name,
