@@ -343,6 +343,25 @@ def replay_page():
     return FileResponse(BASE / "replay.html")
 
 
+def score_before(rounds, index):
+    """Placar antes do round, visto pelos lados atuais (os times trocam de lado)."""
+    def ct_ids(r):
+        players = r["frames"][0]["players"] if r["frames"] else []
+        return {p["id"] for p in players if p["side"] == "counter-terrorist"}
+
+    first = ct_ids(rounds[0])
+    def a_is_ct(r):
+        ids = ct_ids(r)
+        return len(ids & first) * 2 >= len(ids)
+
+    wins = [0, 0]  # time A (começa de CT), time B
+    for r in rounds[:index]:
+        a_won = (r["winner"] == "counter-terrorist") == a_is_ct(r)
+        wins[0 if a_won else 1] += 1
+    a, b = wins
+    return {"ct": a, "t": b} if a_is_ct(rounds[index]) else {"ct": b, "t": a}
+
+
 @router.get("/api/replay/{replay_id}/{index}")
 def replay_round(replay_id: str, index: int):
     if replay_id == "latest":
@@ -358,7 +377,7 @@ def replay_round(replay_id: str, index: int):
         data = json.load(f)
     if not 0 <= index < len(data["rounds"]):
         raise HTTPException(404, "Round inexistente.")
-    return {"map": data["map"], "total": len(data["rounds"]), "round": data["rounds"][index]}
+    return {"map": data["map"], "total": len(data["rounds"]), "round": data["rounds"][index], "score": score_before(data["rounds"], index)}
 
 
 @router.get("/api/radar/{map_name}.png")

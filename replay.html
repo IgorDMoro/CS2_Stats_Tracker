@@ -364,6 +364,7 @@
 
     const radarUpper = new Image();
     const radarLower = new Image();
+    let pickedMine = false;
     let info, round, pos = 0, playing = false, last = 0, mapName = '', hasLower = false, currentFloor = 'all';
 
     const show = id => $(id).checked;
@@ -465,10 +466,16 @@
           }
         }
         $('round').value = String(i);
-        const chosen = $('player').value;
+        let chosen = $('player').value;
+        if (!pickedMine) {
+          // na primeira carga, segue o jogador das Configurações
+          pickedMine = true;
+          chosen = await get('/api/settings').then(c => c.steam_id64 || '', () => '');
+        }
         $('player').replaceChildren(new Option('Seguir jogador…', ''));
         (round.frames[0]?.players || []).forEach(p => $('player').add(new Option(p.name, p.id)));
         $('player').value = chosen;
+        if ($('player').selectedIndex < 0) $('player').value = '';
         pos = 0;
         $('time').max = Math.max(0, round.frames.length - 1);
         renderKillFeed();

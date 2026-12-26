@@ -834,6 +834,7 @@ def build_profile(a: dict[str, Any], *, rating_t: float | None = None, rating_ct
 
     return {
         "summary": summary,
+        "totals": {k: v for k, v in a.items() if isinstance(v, (int, float))},
         "categories": categories,
         "legacy": summarize(a),
     }

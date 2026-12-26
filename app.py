@@ -27,6 +27,7 @@ from db import (
 from alerts import router as alerts_router
 from parser import analyze, sha256_file
 from patterns import router as patterns_router
+from history import list_matches, save_match
 from replay import replay_path, router as replay_router
 from steam_integration import (
     SteamIntegrationError,
@@ -96,18 +97,20 @@ def _analyze_with_cache(
     source_name: str,
     trade_s: float,
     use_cache: bool = True,
+    played_at: float | None = None,
 ) -> dict[str, Any]:
     raw = get_raw_settings()
     cache_enabled = bool(raw.get("cache_enabled", True)) and use_cache
     digest = sha256_file(file_path)
     rpath = replay_path(digest)
-    cache_key = f"{digest}:trade={trade_s:.2f}" if cache_enabled else None
+    cache_key = f"{digest}:trade={trade_s:.2f}:v2" if cache_enabled else None
 
     if cache_enabled and cache_key:
         cached = get_cached_match(cache_key)
         if cached is not None and rpath.is_file():
             cached["from_cache"] = True
             cached["replay_id"] = digest
+            _save_history(cached, digest, source_name, played_at)
             return _attach_avatars(cached)
 
     result = analyze(
@@ -118,9 +121,24 @@ def _analyze_with_cache(
     )
     result["from_cache"] = False
     result["replay_id"] = digest
+    _save_history(result, digest, source_name, played_at)
     if cache_enabled and cache_key:
         set_cached_match(cache_key, result, filename=source_name)
     return _attach_avatars(result)
+
+
+def _save_history(result, digest, source_name, played_at) -> None:
+    try:
+        save_match(result, digest, source_name, played_at)
+    except Exception as e:  # o histórico não pode impedir a análise
+        print(f"Não foi possível salvar no histórico: {e}")
+
+
+@app.get("/api/history")
+def api_history():
+    """Partidas salvas do jogador definido em Configurações."""
+    steamid = str(get_raw_settings().get("steam_id64") or "").strip()
+    return {"steamid": steamid, "matches": list_matches(steamid) if steamid else []}
 
 
 @app.get("/")
@@ -161,6 +179,7 @@ def api_upload_demo(
     file: UploadFile,
     trade: float | None = Query(default=None, ge=1.0, le=15.0),
     use_cache: bool = Query(default=True),
+    modified: float | None = Query(default=None, gt=0),
 ):
     filename = file.filename or "match.dem"
     lower = filename.lower()
@@ -188,6 +207,7 @@ def api_upload_demo(
                 source_name=filename,
                 trade_s=trade_s,
                 use_cache=use_cache,
+                played_at=modified,
             )
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
@@ -247,6 +267,7 @@ def api_analyze_replay(payload: ReplayAnalyzePayload):
             source_name=target.name,
             trade_s=trade_s,
             use_cache=payload.use_cache,
+            played_at=target.stat().st_mtime,
         )
     except ValueError as e:
         raise HTTPException(422, str(e)) from e

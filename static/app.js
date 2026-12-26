@@ -624,7 +624,7 @@ createApp({
       const form = new FormData();
       form.append('file', file);
       try {
-        const res = await fetch(`/api/demo/upload?trade=${encodeURIComponent(this.tradeWindow)}`, {
+        const res = await fetch(`/api/demo/upload?trade=${encodeURIComponent(this.tradeWindow)}&modified=${file.lastModified / 1000}`, {
           method: 'POST',
           body: form,
         });
@@ -658,7 +658,9 @@ createApp({
     },
     applyMatch(data) {
       this.match = data;
-      this.selectedPlayerIdx = 0;
+      // abre no jogador das Configurações, se ele estiver na partida
+      const mine = String(this.settings.steam_id64 || '').trim();
+      this.selectedPlayerIdx = Math.max(0, data.players.findIndex(p => String(p.steamid) === mine));
       this.compareIdxA = 0;
       this.compareIdxB = Math.min(1, Math.max(0, (data.players?.length || 1) - 1));
       this.sideFilter = 'all';
