@@ -1,6 +1,6 @@
 // Aba Evolução: médias das partidas salvas em /api/history.
 window.EvolutionView = {
-  data: () => ({ matches: [], steamid: '', loading: true, error: '', map: '', side: 'all', selected: {} }),
+  data: () => ({ matches: [], steamid: '', loading: true, error: '', map: '', side: 'all', selected: {}, from: '', to: '', metric: 'rating' }),
   async mounted() {
     try {
       const res = await fetch('/api/history');
@@ -15,8 +15,26 @@ window.EvolutionView = {
     this.loading = false;
   },
   computed: {
+    points() {
+      const metrics = {
+        rating: s => s.summary.rating_est,
+        adr: s => s.summary.adr,
+        kast: s => s.totals && 100 * s.totals.kast / s.totals.rounds,
+        hs: s => s.totals && (s.totals.kills ? 100 * s.totals.hs / s.totals.kills : 0),
+        kd: s => s.summary.kd,
+      };
+      // gráfico na ordem cronológica (a lista vem da mais nova para a mais antiga)
+      return [...this.chosen].reverse()
+        .map(m => ({ label: `${this.date(m).slice(5).split('-').reverse().join('/')} ${m.map.replace('de_', '')}`, value: metrics[this.metric](m.stats[this.side]) }))
+        .filter(p => Number.isFinite(p.value));
+    },
     maps() { return [...new Set(this.matches.map(m => m.map))].sort(); },
-    visible() { return this.matches.filter(m => !this.map || m.map === this.map); },
+    visible() {
+      return this.matches.filter(m => {
+        const day = this.date(m);
+        return (!this.map || m.map === this.map) && (!this.from || day >= this.from) && (!this.to || day <= this.to);
+      });
+    },
     chosen() { return this.visible.filter(m => this.selected[m.id] && m.stats[this.side]); },
     // soma os totais antes de dividir, para partidas longas pesarem mais
     cards() {
@@ -54,7 +72,31 @@ window.EvolutionView = {
       return Object.values(acc).map(a => ({ title: a.title, score: Math.round(a.sum / a.weight) }));
     },
   },
+  watch: {
+    points() { this.$nextTick(this.draw); },
+  },
+  created() { this.resize = () => this.chart?.resize(); window.addEventListener('resize', this.resize); },
+  beforeUnmount() { window.removeEventListener('resize', this.resize); this.chart?.dispose(); },
   methods: {
+    draw() {
+      const el = this.$refs.chart;
+      if (!el) return;
+      this.chart ||= echarts.init(el);
+      const values = this.points.map(p => Number(p.value.toFixed(2)));
+      const avg = values.reduce((a, b) => a + b, 0) / (values.length || 1);
+      this.chart.setOption({
+        grid: { left: 50, right: 70, top: 20, bottom: 40 },
+        tooltip: { trigger: 'axis' },
+        xAxis: { type: 'category', data: this.points.map(p => p.label), axisLabel: { color: '#a19d94' } },
+        yAxis: { type: 'value', scale: true, axisLabel: { color: '#a19d94' }, splitLine: { lineStyle: { color: '#34302a' } } },
+        series: [{
+          type: 'line', data: values, symbolSize: 8, color: '#d4af37',
+          markLine: values.length > 1 ? { symbol: 'none', lineStyle: { color: '#a19d94', type: 'dashed' },
+            label: { color: '#a19d94', formatter: 'média\n' + avg.toFixed(2) }, data: [{ yAxis: avg }] } : undefined,
+        }],
+      }, true);
+      this.chart.resize();
+    },
     // n = 0 marca todas as partidas do mapa filtrado
     selectLast(n) {
       const list = n ? this.visible.slice(0, n) : this.visible;
@@ -88,6 +130,9 @@ window.EvolutionView = {
         <select v-model="side" class="bg-panel border border-border rounded-lg px-3 py-1.5">
           <option value="all">Os dois lados</option><option value="T">TR</option><option value="CT">CT</option>
         </select>
+        <label class="text-muted">De <input type="date" v-model="from" @change="selectLast(0)" class="bg-panel border border-border rounded-lg px-2 py-1"></label>
+        <label class="text-muted">Até <input type="date" v-model="to" @change="selectLast(0)" class="bg-panel border border-border rounded-lg px-2 py-1"></label>
+        <button v-if="from || to" @click="from = to = ''; selectLast(0)" class="text-primary underline">Limpar período</button>
         <button v-for="n in [0, 5, 10, 20]" :key="n" @click="selectLast(n)" class="bg-panel border border-border rounded-lg px-3 py-1.5">
           {{ n ? 'Últimas ' + n : 'Todas' }}
         </button>
@@ -97,6 +142,17 @@ window.EvolutionView = {
         <div v-for="[label, value] in cards" :key="label" class="bg-surface border border-border rounded-xl p-4">
           <div class="text-xs text-muted">{{ label }}</div><div class="text-2xl font-bold tabular-nums">{{ value }}</div>
         </div>
+      </div>
+      <div class="bg-surface border border-border rounded-xl p-4">
+        <div class="flex justify-between items-center gap-2">
+          <h3 class="font-semibold">Evolução por partida</h3>
+          <select v-model="metric" class="bg-panel border border-border rounded-lg px-3 py-1.5 text-sm" aria-label="Métrica do gráfico">
+            <option value="rating">Rating (est.)</option><option value="adr">ADR</option><option value="kast">KAST %</option>
+            <option value="hs">HS %</option><option value="kd">K/D</option>
+          </select>
+        </div>
+        <p v-if="!points.length" class="text-muted text-sm">Marque ao menos uma partida.</p>
+        <div ref="chart" style="height: 320px; width: 100%"></div>
       </div>
       <div class="grid xl:grid-cols-[1fr_2fr] gap-4 items-start">
         <div class="bg-surface border border-border rounded-xl p-4 space-y-3">
