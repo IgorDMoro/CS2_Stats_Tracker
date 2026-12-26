@@ -1,4 +1,4 @@
-from history import list_matches, save_match
+from history import list_matches, save_match, set_date
 
 
 def test_reimport_does_not_duplicate(tmp_path):
@@ -9,4 +9,6 @@ def test_reimport_does_not_duplicate(tmp_path):
     matches = list_matches("1", db)
     assert len(matches) == 1
     assert matches[0]["played_at"] == 100.0 and matches[0]["rounds"] == 20
+    assert set_date("abc", 500.0, db) and list_matches("1", db)[0]["played_at"] == 500.0
+    assert not set_date("nada", 1.0, db)
     assert list_matches("2", db) == []

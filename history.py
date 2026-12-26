@@ -49,6 +49,13 @@ def save_match(result: dict[str, Any], match_id: str, source: str,
         conn.executemany("INSERT OR REPLACE INTO history_players VALUES (?, ?, ?, ?)", players)
 
 
+def set_date(match_id: str, played_at: float, db_path: Path | None = None) -> bool:
+    with connect(db_path) as conn:
+        _init(conn)
+        cur = conn.execute("UPDATE history_matches SET played_at = ? WHERE id = ?", (played_at, match_id))
+        return cur.rowcount > 0
+
+
 def list_matches(steamid: str, db_path: Path | None = None) -> list[dict[str, Any]]:
     with connect(db_path) as conn:
         _init(conn)

@@ -27,7 +27,7 @@ from db import (
 from alerts import router as alerts_router
 from parser import analyze, sha256_file
 from patterns import router as patterns_router
-from history import list_matches, save_match
+from history import list_matches, save_match, set_date
 from replay import replay_path, router as replay_router
 from steam_integration import (
     SteamIntegrationError,
@@ -139,6 +139,17 @@ def api_history():
     """Partidas salvas do jogador definido em Configurações."""
     steamid = str(get_raw_settings().get("steam_id64") or "").strip()
     return {"steamid": steamid, "matches": list_matches(steamid) if steamid else []}
+
+
+class HistoryDatePayload(BaseModel):
+    played_at: float
+
+
+@app.put("/api/history/{match_id}")
+def api_history_date(match_id: str, payload: HistoryDatePayload):
+    if not set_date(match_id, payload.played_at):
+        raise HTTPException(404, "Partida não encontrada no histórico.")
+    return {"ok": True}
 
 
 @app.get("/")

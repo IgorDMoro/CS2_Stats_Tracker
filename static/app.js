@@ -2,12 +2,14 @@
 const { createApp } = Vue;
 
 createApp({
+  components: { 'evolution-view': window.EvolutionView },
   data() {
     return {
       tabs: [
         { id: 'import', label: 'Importar', needsMatch: false },
         { id: 'analysis', label: 'Análise', needsMatch: true },
         { id: 'compare', label: 'Comparar', needsMatch: true },
+        { id: 'evolution', label: 'Evolução', needsMatch: false },
         { id: 'replay', label: 'Replay', needsMatch: false },
         { id: 'patterns', label: 'Padrões', needsMatch: false },
         { id: 'alerts', label: 'Revisar', needsMatch: false },
