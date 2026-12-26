@@ -143,7 +143,7 @@
 
     .main {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 380px;
+      grid-template-columns: 300px minmax(0, 1fr) 320px;
       gap: 12px;
       align-items: start;
     }
@@ -152,6 +152,55 @@
       .main {
         grid-template-columns: 1fr;
       }
+    }
+
+    .team {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      margin-bottom: 8px;
+    }
+
+    .team h3 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .pl {
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: var(--panel);
+      margin-top: 4px;
+      cursor: pointer;
+      border-left: 3px solid currentColor;
+    }
+
+    .pl.dead {
+      opacity: .35;
+    }
+
+    .pl.sel {
+      outline: 1px solid var(--primary);
+    }
+
+    .pl small {
+      color: var(--muted);
+    }
+
+    .pl svg {
+      vertical-align: middle;
+    }
+
+    .pl div {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      color: var(--text);
+      font-size: 12px;
+      min-height: 17px;
     }
 
     .canvas-wrap {
@@ -276,12 +325,14 @@
       <label class="chip active"><input type="checkbox" id="ev-kills" checked> Kills</label>
       <label class="chip active"><input type="checkbox" id="ev-bomb" checked> Bomba</label>
       <label class="chip active"><input type="checkbox" id="ev-smokes" checked> Smokes</label>
+      <label class="chip active"><input type="checkbox" id="ev-nades" checked> Trajetórias</label>
       <label class="chip active"><input type="checkbox" id="ev-fires" checked> Molotovs</label>
       <label class="chip active"><input type="checkbox" id="ev-flashes" checked> Flashes</label>
       <label class="chip active"><input type="checkbox" id="ev-hes" checked> HEs</label>
     </div>
 
     <div class="main">
+      <div id="teams"></div>
       <div class="canvas-wrap">
         <canvas id="map" width="1024" height="1024"></canvas>
       </div>
@@ -316,7 +367,7 @@
     let info, round, pos = 0, playing = false, last = 0, mapName = '', hasLower = false, currentFloor = 'all';
 
     const show = id => $(id).checked;
-    for (const id of ['ev-kills', 'ev-bomb', 'ev-smokes', 'ev-fires', 'ev-flashes', 'ev-hes']) {
+    for (const id of ['ev-kills', 'ev-bomb', 'ev-smokes', 'ev-nades', 'ev-fires', 'ev-flashes', 'ev-hes']) {
       $(id).onchange = e => {
         e.target.parentElement.classList.toggle('active', e.target.checked);
         draw();
@@ -435,6 +486,111 @@
 
     const toPixel = p => [(p.x - info.pos_x) / info.scale, (info.pos_y - p.y) / info.scale];
 
+    const NADE = { smoke: '#d3cec3', fire: '#ff8a1f', flash: '#fef08a', he: '#ef4444', decoy: '#a19d94' };
+
+    // Silhuetas próprias: [largura, altura, caminho SVG]
+    const ICONS = {
+      rifle: [48, 16, 'M1 6h9l3-2h17v2h17v2H31v2h-4l3 6h-5l-3-6h-4l-2 5h-4l1-5h-3L2 13z'],
+      awp: [48, 16, 'M1 7h10l3-1h3V2h13v4h-3v1h23v2H28v3h-4v3h-3v-3h-6l-3 1-11 2z'],
+      smg: [32, 16, 'M2 5h20v2h8v2h-9v7h-4V9h-2l-2 5H9l2-5H8l-6 3z'],
+      pistol: [24, 16, 'M2 3h20v5h-9l-1 2h-2l-1 5H3l3-7H2z'],
+      heavy: [48, 16, 'M1 8l12-3h34v2H33v3h-9V8h-6l-2 3h-3l-9 4H1z'],
+      smoke: [16, 16, 'M5 4h6v11H5zM6 1h4v2H6zM11 2h2v7h-1V4h-1z'],
+      flash: [16, 16, 'M5 5h6v10H5zM6 2h4v2H6zM4 7h8v1H4zM4 11h8v1H4z'],
+      he: [16, 16, 'M8 4a5.5 5.5 0 1 0 .1 0zM6 1h5v2H6z'],
+      fire: [16, 16, 'M6 7h4v1l2 2v5H4v-5l2-2zM7 4h2v2H7zM9 0c3 2 3 4 1 4S8 2 9 0z'],
+      decoy: [16, 16, 'M4 5h8v10H4zM6 2h4v2H6z'],
+      armor: [16, 16, 'M3 2h3l2 2 2-2h3l1 5-2 1v7H4V8L2 7z'],
+      helmet: [16, 16, 'M2 11C2 0 14 0 14 11h-4V8H6v3z'],
+      kit: [16, 16, 'M3 1l4 6 1-1 1 1 4-6 1 2-4 7 3 3-2 2-3-4-3 4-2-2 3-3-4-7z'],
+      c4: [16, 16, 'M2 3h12v11H2zM4 5v3h8V5zM4 10v2h2v-2zm3 0v2h2v-2zm3 0v2h2v-2z']
+    };
+
+    function svg(name, color) {
+      const [w, h, d] = ICONS[name];
+      return `<svg width="${w * 13 / 16}" height="13" viewBox="0 0 ${w} ${h}" fill="${color || 'currentColor'}"><path fill-rule="evenodd" d="${d}"/></svg>`;
+    }
+
+    function weaponIcon(name) {
+      if (!name) return '';
+      const n = name.toLowerCase();
+      const kind = /awp|ssg|scout|g3sg|scar/.test(n) ? 'awp'
+        : /ak-?47|m4a|galil|famas|aug|sg ?5/.test(n) ? 'rifle'
+          : /mac-?10|mp\d|ump|p90|bizon/.test(n) ? 'smg'
+            : /nova|xm1014|mag-?7|sawed|negev|m249/.test(n) ? 'heavy' : 'pistol';
+      return `<span title="${escapeHtml(name)}">${svg(kind)}</span> <small>${escapeHtml(name)}</small>`;
+    }
+
+    // Ícone desenhado no mapa, centrado em (x, y)
+    function icon(name, x, y, size, color) {
+      const [w, h, d] = ICONS[name];
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(size / h, size / h);
+      ctx.translate(-w / 2, -h / 2);
+      ctx.fillStyle = color;
+      ctx.fill(new Path2D(d), 'evenodd');
+      ctx.restore();
+    }
+
+    function flame(x, y, size) {
+      for (const [k, color] of [[1, '#e2460f'], [0.6, '#ffb020']]) {
+        const r = size * k, base = y + size * 0.5;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x, base - r * 1.7);
+        ctx.bezierCurveTo(x + r, base - r * 0.8, x + r * 0.7, base, x, base);
+        ctx.bezierCurveTo(x - r * 0.7, base, x - r, base - r * 0.8, x, base - r * 1.7);
+        ctx.fill();
+      }
+    }
+
+    function drawTrails(t) {
+      if (!show('ev-nades')) return;
+      for (const n of (round?.events?.nades || [])) {
+        const end = n.pts[n.pts.length - 1][0];
+        if (t < n.pts[0][0] || t > end + 0.8) continue;
+        const seen = n.pts.filter(p => p[0] <= t);
+        const xy = seen.map(p => toPixel({ x: p[1], y: p[2] }));
+        const color = NADE[n.type];
+        const head = xy[xy.length - 1];
+        ctx.save();
+        ctx.globalAlpha = (t > end ? 1 - (t - end) / 0.8 : 1) * floorAlpha(seen[seen.length - 1][3]);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        xy.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.stroke();
+        if (t <= end) icon(n.type, head[0], head[1], 15, color);
+        ctx.restore();
+      }
+    }
+
+    // Time e equipamentos no instante atual
+    function renderTeams(frame) {
+      const box = $('teams');
+      if (!frame.players.some(p => p.nades)) {
+        box.innerHTML = '<div class="team">Limpe o cache e importe a demo de novo para ver os equipamentos.</div>';
+        return;
+      }
+      const sel = $('player').value;
+      const html = [['counter-terrorist', 'CT', 'side-ct'], ['terrorist', 'TR', 'side-t']].map(([side, label, cls]) => {
+        const list = frame.players.filter(p => p.side === side);
+        const rows = list.map(p => {
+          const alive = p.hp > 0;
+          const nades = Object.entries(p.nades).map(([k, q]) => svg(k, NADE[k]).repeat(q)).join(' ');
+          const gear = (p.helmet ? svg('helmet') : '') + (p.armor > 0 ? svg('armor') : '') + (p.kit ? svg('kit', '#60a5fa') : '') + (p.c4 ? svg('c4', '#f59e0b') : '');
+          return `<div class="pl ${cls}${alive ? '' : ' dead'}${p.id === sel ? ' sel' : ''}" data-id="${escapeHtml(p.id)}">`
+            + `<div><strong>${escapeHtml(p.name)}</strong><span>${alive ? p.hp : '✖'}</span></div>`
+            + (alive ? `<div><span>${weaponIcon(p.weapon)}</span><span title="Capacete, colete, kit, C4">${gear}</span></div><div>${nades}</div>` : '')
+            + '</div>';
+        }).join('');
+        return `<div class="team"><h3 class="${cls}">${label}<span>${list.filter(p => p.hp > 0).length} vivos</span></h3>${rows}</div>`;
+      }).join('');
+      if (box.dataset.html !== html) box.innerHTML = box.dataset.html = html;
+    }
+
     function drawEvents(t) {
       const ev = round?.events || {};
       const smokeR = Math.max(18, 144 / info.scale);
@@ -447,13 +603,27 @@
           const [x, y] = toPixel(s);
           const a = floorAlpha(s.z);
           ctx.save();
-          ctx.globalAlpha = 0.52 * a;
-          ctx.fillStyle = '#a19d94';
-          ctx.beginPath(); ctx.arc(x, y, smokeR, 0, Math.PI * 2); ctx.fill();
-          ctx.globalAlpha = 0.8 * a;
-          ctx.strokeStyle = '#d3cec3';
-          ctx.lineWidth = 2;
+          ctx.globalAlpha = 0.85 * a;
+          ctx.fillStyle = '#8d9196';
+          ctx.beginPath();
+          for (let i = 0; i < 14; i++) {
+            const ang = i * Math.PI / 7;
+            ctx.moveTo(x, y);
+            ctx.arc(x + Math.cos(ang) * smokeR * 0.68, y + Math.sin(ang) * smokeR * 0.68, smokeR * 0.34, 0, Math.PI * 2);
+          }
+          ctx.arc(x, y, smokeR * 0.75, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = a;
+          ctx.strokeStyle = s.side === 'terrorist' ? '#f59e0b' : '#3b82f6';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(x, y, smokeR * 0.55, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (s.t1 - t) / (s.t1 - s.t0));
           ctx.stroke();
+          ctx.font = 'bold 13px system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fff';
+          ctx.fillText(Math.ceil(s.t1 - t), x, y);
           ctx.restore();
         }
       }
@@ -465,13 +635,15 @@
           const [x, y] = toPixel(f);
           const a = floorAlpha(f.z);
           ctx.save();
-          ctx.globalAlpha = 0.42 * a;
+          ctx.globalAlpha = 0.28 * a;
           ctx.fillStyle = '#f97316';
           ctx.beginPath(); ctx.arc(x, y, fireR, 0, Math.PI * 2); ctx.fill();
-          ctx.globalAlpha = 0.85 * a;
-          ctx.strokeStyle = '#ef4444';
-          ctx.lineWidth = 2;
-          ctx.stroke();
+          for (let i = 0; i < 14; i++) {
+            const d = fireR * 0.9 * Math.sqrt((i + 0.5) / 14);
+            const ang = i * 2.4;
+            ctx.globalAlpha = (0.75 + 0.25 * Math.sin(t * 9 + i)) * a;
+            flame(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 7 + Math.sin(t * 11 + i * 1.7) * 1.2);
+          }
           ctx.restore();
         }
       }
@@ -610,6 +782,8 @@
       ctx.drawImage(img, 0, 0, 1024, 1024);
 
       drawEvents(frame.t);
+      drawTrails(frame.t);
+      renderTeams(frame);
 
       const follow = $('player').value;
       if (follow) {
@@ -686,6 +860,12 @@
     };
     $('round').onchange = e => { toggle(false); load(+e.target.value); };
     $('player').onchange = draw;
+    $('teams').onclick = e => {
+      const id = e.target.closest('.pl')?.dataset.id;
+      if (!id) return;
+      $('player').value = $('player').value === id ? '' : id;
+      draw();
+    };
     $('zoom').onchange = draw;
     document.addEventListener('keydown', e => {
       if (e.key.toLowerCase() !== 'z' || e.ctrlKey || e.metaKey || e.altKey) return;

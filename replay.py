@@ -30,6 +30,53 @@ def _round_num_val(val, digits=1):
     return round(float(val), digits) if val is not None else None
 
 
+def _equipment(s):
+    """Colete, kit, C4, arma e granadas de um snapshot."""
+    nades = {k: int(s.get(c) or 0) for k, c in (("smoke", "smoke_grenades"), ("fire", "fire_grenades"),
+             ("flash", "flashbangs"), ("he", "he_grenades"), ("decoy", "decoy_grenades"))}
+    return {
+        "armor": int(s.get("armor") or 0),
+        "helmet": bool(s.get("has_helmet")),
+        "kit": bool(s.get("has_defuser")),
+        "c4": bool(s.get("has_bomb")),
+        "weapon": s.get("primary_weapon") or s.get("secondary_weapon") or "",
+        "nades": nades,
+    }
+
+
+def _trajectories(df, start, end, tickrate):
+    """Caminho de cada granada, do arremesso até parar."""
+    if df is None:
+        return []
+    out = []
+    part = df.filter(pl.col("tick").is_between(start, end) & pl.col("x").is_not_null()).sort("tick")
+    keys = [c for c in ("entity_id", "entity_serial") if c in part.columns]
+    if not keys or len(part) == 0:
+        return out
+    for g in part.partition_by(keys, maintain_order=True):
+        rows = g.to_dicts()
+        name = str(rows[0].get("type") or rows[0].get("grenade_type") or "").lower()
+        kind = next((k for k, words in (("smoke", ("smoke",)), ("flash", ("flash",)), ("decoy", ("decoy",)),
+                     ("fire", ("molotov", "incendiary", "incgrenade", "fire")), ("he", ("he",)))
+                     if any(w in name for w in words)), None)
+        if kind is None:
+            continue
+        # descarta as amostras finais em que a granada já está parada
+        last = len(rows) - 1
+        while last > 0 and all(abs(rows[last][a] - rows[last - 1][a]) < 1 for a in "xyz"):
+            last -= 1
+        picked = rows[:last + 1:4]
+        if picked[-1] is not rows[last]:
+            picked.append(rows[last])
+        out.append({
+            "type": kind,
+            "side": rows[0].get("thrower_side"),
+            "thrower": rows[0].get("thrower_name") or "",
+            "pts": [[round((r["tick"] - start) / tickrate, 2), round(r["x"]), round(r["y"]), round(r["z"])] for r in picked],
+        })
+    return out
+
+
 def extract_replay(d, rounds, tickrate, fps=8):
     step = max(1, round(tickrate / fps))
     snaps = d.snapshots(every=step)
@@ -94,6 +141,7 @@ def extract_replay(d, rounds, tickrate, fps=8):
                 "z": round(s["z"]) if s.get("z") is not None else 0,
                 "yaw": round(s["yaw"] or 0, 1),
                 "hp": s["health"] or 0,
+                **_equipment(s),
             })
 
         def _rel(tick_val):
@@ -264,6 +312,7 @@ def extract_replay(d, rounds, tickrate, fps=8):
                 "fires": ev_fires,
                 "flashes": ev_flashes,
                 "hes": ev_hes,
+                "nades": _trajectories(grenades_df, start, end, tickrate),
             },
         })
     return replay
