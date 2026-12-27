@@ -312,9 +312,18 @@
         <option value="2">2x</option>
         <option value="4">4x</option>
       </select>
-      <input id="time" type="range" min="0" value="0" aria-label="Tempo do round">
+      <span style="display:inline-block;width:min(300px,75vw)">
+        <span id="marks" style="display:block;position:relative;height:8px"></span>
+        <input id="time" type="range" min="0" value="0" aria-label="Tempo do round" style="width:100%" title="Espaço: tocar · ← →: 5s · Shift + ← →: round">
+      </span>
       <span id="status">Carregando…</span>
     </nav>
+
+    <div id="rounds" class="toggles"></div>
+    <div class="toggles">
+      <label class="chip"><input type="checkbox" id="pen"> Desenhar no mapa</label>
+      <button id="erase">Limpar desenho</button>
+    </div>
 
     <div class="toggles">
       <label class="chip" title="Atalho: tecla Z">Visão <select id="zoom">
@@ -365,7 +374,8 @@
     const radarUpper = new Image();
     const radarLower = new Image();
     let pickedMine = false;
-    let info, round, pos = 0, playing = false, last = 0, mapName = '', hasLower = false, currentFloor = 'all';
+    let strokes = [], drawing = false;
+    let scoreText = '', info, round, pos = 0, playing = false, last = 0, mapName = '', hasLower = false, currentFloor = 'all';
 
     const show = id => $(id).checked;
     for (const id of ['ev-kills', 'ev-bomb', 'ev-smokes', 'ev-nades', 'ev-fires', 'ev-flashes', 'ev-hes']) {
@@ -450,6 +460,8 @@
       try {
         const data = await get(`/api/replay/${replayId}/${i}`);
         round = data.round;
+        strokes = [];
+        scoreText = `CT ${data.score.ct} × ${data.score.t} TR · `;
         if (!info) {
           mapName = data.map;
           info = await get(`/api/radar/${mapName}.json`);
@@ -463,9 +475,15 @@
           if (hasLower) $('floor').style.display = '';
           for (let n = 0; n < data.total; n++) {
             $('round').add(new Option(`Round ${n + 1}`, n));
+            const b = document.createElement('button');
+            b.textContent = n + 1;
+            b.onclick = () => goRound(n);
+            $('rounds').append(b);
           }
         }
         $('round').value = String(i);
+        $('round').style.display = 'none';
+        [...$('rounds').children].forEach((b, n) => b.style.background = n === i ? '#6b5a1e' : '');
         let chosen = $('player').value;
         if (!pickedMine) {
           // na primeira carga, segue o jogador das Configurações
@@ -479,6 +497,13 @@
         pos = 0;
         $('time').max = Math.max(0, round.frames.length - 1);
         renderKillFeed();
+        $('marks').replaceChildren(...(round.events?.kills || []).map(k => {
+          const m = document.createElement('i');
+          const at = round.frames.findIndex(f => f.t >= k.t);
+          const pct = 100 * Math.max(0, at) / Math.max(1, round.frames.length - 1);
+          m.style.cssText = `position:absolute;left:${pct}%;width:2px;height:8px;background:${k.attacker_side === 'terrorist' ? '#f59e0b' : '#3b82f6'}`;
+          return m;
+        }));
         if (pendingSeekT !== null) {
           const target = pendingSeekT;
           pendingSeekT = null;
@@ -841,9 +866,19 @@
         ctx.fillText(`${p.name} ${p.hp}`, x, y - 15 * s);
         ctx.restore();
       }
+      ctx.save();
+      ctx.strokeStyle = '#d4af37';
+      ctx.lineWidth = 4 / zoom;
+      ctx.lineCap = ctx.lineJoin = 'round';
+      for (const s of strokes) {
+        ctx.beginPath();
+        s.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.stroke();
+      }
+      ctx.restore();
       $('time').value = Math.floor(pos);
       highlightKillFeed(frame.t);
-      $('status').textContent = `${frame.t.toFixed(1)}s · venceu ${round.winner === 'terrorist' ? 'TR' : 'CT'}`;
+      $('status').textContent = `${scoreText}${frame.t.toFixed(1)}s · venceu ${round.winner === 'terrorist' ? 'TR' : 'CT'}`;
     }
 
     function tick(now) {
@@ -880,6 +915,46 @@
       $('zoom').value = $('zoom').value === '1' ? '2' : '1';
       draw();
     });
+    function goRound(n) {
+      if (n < 0 || n >= $('round').options.length) return;
+      toggle(false);
+      load(n);
+    }
+    document.addEventListener('keydown', e => {
+      if (!round || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'SELECT') return;
+      const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (e.code === 'Space') { e.preventDefault(); document.activeElement.blur(); $('play').click(); }
+      else if (dir && e.shiftKey) { e.preventDefault(); goRound(+$('round').value + dir); }
+      else if (dir) {
+        e.preventDefault();
+        pos = Math.min(round.frames.length - 1, Math.max(0, pos + dir * 40)); // 8 frames por segundo
+        draw();
+      }
+    });
+    // pontos guardados em coordenadas do mapa, para acompanhar o zoom
+    function mapPoint(e) {
+      const r = $('map').getBoundingClientRect();
+      const p = ctx.getTransform().inverse().transformPoint({ x: (e.clientX - r.left) * 1024 / r.width, y: (e.clientY - r.top) * 1024 / r.height });
+      return [p.x, p.y];
+    }
+    $('map').onpointerdown = e => {
+      if (!$('pen').checked || !round) return;
+      drawing = true;
+      $('map').setPointerCapture(e.pointerId);
+      strokes.push([mapPoint(e)]);
+    };
+    $('map').onpointermove = e => {
+      if (!drawing) return;
+      strokes[strokes.length - 1].push(mapPoint(e));
+      draw();
+    };
+    $('map').onpointerup = $('map').onpointercancel = () => drawing = false;
+    $('pen').onchange = e => {
+      e.target.parentElement.classList.toggle('active', e.target.checked);
+      $('map').style.cursor = e.target.checked ? 'crosshair' : '';
+      $('map').style.touchAction = e.target.checked ? 'none' : '';
+    };
+    $('erase').onclick = () => { strokes = []; draw(); };
     $('floor').onchange = e => { currentFloor = e.target.value; draw(); };
     $('time').oninput = e => { pos = +e.target.value; draw(); };
 

@@ -19,6 +19,7 @@ def _init(conn) -> None:
         "CREATE TABLE IF NOT EXISTS history_players (match_id TEXT, steamid TEXT, name TEXT,"
         " stats_json TEXT NOT NULL, PRIMARY KEY (match_id, steamid))"
     )
+    conn.execute("CREATE TABLE IF NOT EXISTS history_payloads (match_id TEXT PRIMARY KEY, payload_json TEXT NOT NULL)")
 
 
 def save_match(result: dict[str, Any], match_id: str, source: str,
@@ -47,6 +48,7 @@ def save_match(result: dict[str, Any], match_id: str, source: str,
             (match_id, map_name, source, rounds, played_at, time.time()),
         )
         conn.executemany("INSERT OR REPLACE INTO history_players VALUES (?, ?, ?, ?)", players)
+        conn.execute("INSERT OR REPLACE INTO history_payloads VALUES (?, ?)", (match_id, json.dumps(result)))
 
 
 def set_date(match_id: str, played_at: float, db_path: Path | None = None) -> bool:
@@ -70,3 +72,33 @@ def list_matches(steamid: str, db_path: Path | None = None) -> list[dict[str, An
         item["stats"] = json.loads(item.pop("stats_json"))
         out.append(item)
     return out
+
+
+def library(steamid: str, db_path: Path | None = None) -> list[dict[str, Any]]:
+    """Todas as partidas salvas, com os números do jogador configurado (se jogou)."""
+    with connect(db_path) as conn:
+        _init(conn)
+        rows = conn.execute(
+            "SELECT m.id, m.map, m.source, COALESCE(m.played_at, m.imported_at) AS date,"
+            " json_extract(d.payload_json, '$.score[0]') AS score_a,"
+            " json_extract(d.payload_json, '$.score[1]') AS score_b,"
+            " d.match_id IS NOT NULL AS can_open, p.stats_json FROM history_matches m"
+            " LEFT JOIN history_payloads d ON d.match_id = m.id"
+            " LEFT JOIN history_players p ON p.match_id = m.id AND p.steamid = ?"
+            " ORDER BY date DESC",
+            (steamid,),
+        ).fetchall()
+    out = []
+    for row in rows:
+        item = dict(row)
+        raw = item.pop("stats_json")
+        item["me"] = json.loads(raw)["all"]["summary"] if raw else None
+        out.append(item)
+    return out
+
+
+def load_match(match_id: str, db_path: Path | None = None) -> dict[str, Any] | None:
+    with connect(db_path) as conn:
+        _init(conn)
+        row = conn.execute("SELECT payload_json FROM history_payloads WHERE match_id = ?", (match_id,)).fetchone()
+    return json.loads(row[0]) if row else None

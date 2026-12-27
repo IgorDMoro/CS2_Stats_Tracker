@@ -178,3 +178,16 @@ def test_api_settings_never_leak_secrets(tmp_path: Path, monkeypatch):
     with pytest.raises(HTTPException) as exc:
         api_upload_demo(file=bad_file, trade=5.0, use_cache=False)
     assert exc.value.status_code == 400
+
+
+def test_round_extras_site_and_flashes():
+    from parser import round_extras
+
+    rounds = [{"round_num": 1, "freeze_end_tick": 100, "end_tick": 500}]
+    bomb = [{"event": "finish_plant", "tick": 300, "bombsite": "BombsiteB"}]
+    blind = {"tick": 200, "attacker_steamid": 1, "victim_steamid": 2,
+             "attacker_side": "terrorist", "victim_side": "counter-terrorist", "duration": 2.0}
+    mate = {**blind, "victim_steamid": 3, "victim_side": "terrorist"}
+    sites, matrix = round_extras(rounds, bomb, [blind, blind, mate])
+    assert sites == {1: "B"}
+    assert matrix == {"1>2": [2, 4.0]}

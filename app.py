@@ -27,7 +27,7 @@ from db import (
 from alerts import router as alerts_router
 from parser import analyze, sha256_file
 from patterns import router as patterns_router
-from history import list_matches, save_match, set_date
+from history import library, list_matches, load_match, save_match, set_date
 from replay import replay_path, router as replay_router
 from steam_integration import (
     SteamIntegrationError,
@@ -103,7 +103,7 @@ def _analyze_with_cache(
     cache_enabled = bool(raw.get("cache_enabled", True)) and use_cache
     digest = sha256_file(file_path)
     rpath = replay_path(digest)
-    cache_key = f"{digest}:trade={trade_s:.2f}:v2" if cache_enabled else None
+    cache_key = f"{digest}:trade={trade_s:.2f}:v4" if cache_enabled else None
 
     if cache_enabled and cache_key:
         cached = get_cached_match(cache_key)
@@ -141,6 +141,19 @@ def api_history():
     return {"steamid": steamid, "matches": list_matches(steamid) if steamid else []}
 
 
+@app.get("/api/matches")
+def api_matches():
+    return library(str(get_raw_settings().get("steam_id64") or "").strip())
+
+
+@app.get("/api/matches/{match_id}")
+def api_match(match_id: str):
+    result = load_match(match_id)
+    if result is None:
+        raise HTTPException(404, "Reimporte esta demo para poder reabri-la.")
+    return _attach_avatars(result)
+
+
 class HistoryDatePayload(BaseModel):
     played_at: float
 
@@ -154,10 +167,7 @@ def api_history_date(match_id: str, payload: HistoryDatePayload):
 
 @app.get("/")
 def home():
-    static_index = STATIC_DIR / "index.html"
-    if static_index.is_file():
-        return FileResponse(str(static_index))
-    return FileResponse(str(BASE_DIR / "index.html"))
+    return FileResponse(str(STATIC_DIR / "index.html"))
 
 
 @app.get("/api/health")

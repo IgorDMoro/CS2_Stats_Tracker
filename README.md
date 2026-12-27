@@ -82,3 +82,11 @@ cs2-stats/
 > **Limitação da Steam:** O endpoint oficial `GetNextMatchSharingCode/v1` retorna apenas os próximos *share codes*, sem estatísticas nem URL de download da demo. Para baixar o arquivo `.dem.bz2` automaticamente da Valve seria necessário o Game Coordinator (não oficial). Por isso, para analisar uma partida, baixe o replay pelo CS2 e selecione-o na aba **Replays locais** ou faça upload.
 
 Veja [FORMULAS.md](FORMULAS.md) para detalhes de todos os cálculos e pesos.
+
+## Estilos (Tailwind)
+
+As bibliotecas ficam em `static/vendor/`. Ao usar uma classe Tailwind nova, recompile o CSS (requer Node.js):
+
+```powershell
+npx tailwindcss@3.4.19 -c tailwind.config.js -i tailwind.input.css -o static/vendor/tailwind.css --minify
+```

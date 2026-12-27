@@ -49,6 +49,30 @@ def _safe_to_dicts(getter) -> list[dict[str, Any]]:
         return []
 
 
+def round_extras(rounds, bomb_events, blinds):
+    """Bombsite de cada round e matriz de flashes em inimigos: {"autor>cegado": [vezes, segundos]}."""
+    sites: dict[int, str] = {}
+    matrix: dict[str, list[float]] = {}
+    for r in rounds:
+        start, end = r.get("freeze_end_tick"), r.get("end_tick")
+        if start is None or end is None:
+            continue
+        for b in bomb_events:
+            if b.get("event") == "finish_plant" and start <= (b.get("tick") or -1) <= end:
+                site = str(b.get("bombsite") or "").upper().replace(" ", "").replace("_", "")
+                if site.endswith(("A", "B")):
+                    sites[r["round_num"]] = site[-1]
+        for f in blinds:
+            a, v = f.get("attacker_steamid"), f.get("victim_steamid")
+            seconds = float(f.get("duration") or 0)
+            enemy = f.get("attacker_side") != f.get("victim_side")
+            if a and v and enemy and seconds >= 0.2 and start <= (f.get("tick") or -1) <= end:
+                cell = matrix.setdefault(f"{a}>{v}", [0, 0.0])
+                cell[0] += 1
+                cell[1] = round(cell[1] + seconds, 1)
+    return sites, matrix
+
+
 def analyze(
     path: str | Path,
     trade_s: float = 5.0,
@@ -184,6 +208,9 @@ def _analyze_dem(
     )
     stats = result["players"]
     round_history = result["rounds"]
+    sites, flash_matrix = round_extras(rounds, bomb_events, _safe_to_dicts(lambda: d.blinds))
+    for h in round_history:
+        h["site"] = sites.get(h["round_num"])
 
     # Identifica Time A / Time B a partir do primeiro round válido (respeitando trocas de lado e OT)
     first_round_num = next((r["round_num"] for r in rounds if r["round_num"] in rosters), None)
@@ -191,13 +218,18 @@ def _analyze_dem(
     team_a = {sid for sid, (_, side) in first_roster.items() if side == CT}
 
     score = [0, 0]
+    winners = {}
     for r in rounds:
         roster = rosters.get(r["round_num"], {})
         a_sides = [side for sid, (_, side) in roster.items() if sid in team_a]
         if not a_sides:
             continue
         a_side = max((T, CT), key=a_sides.count)
-        score[0 if r["winner_side"] == a_side else 1] += 1
+        won = 0 if r["winner_side"] == a_side else 1
+        score[won] += 1
+        winners[r["round_num"]] = "AB"[won]
+    for h in round_history:
+        h["winner_team"] = winners.get(h["round_num"])
 
     players_payload = []
     for sid, p in stats.items():
@@ -260,5 +292,6 @@ def _analyze_dem(
             "loadouts": bool(loadouts),
         },
         "rounds": round_history,
+        "flash_matrix": flash_matrix,
         "players": players_payload,
     }

@@ -79,6 +79,7 @@ def patterns_meta():
     player_matches: dict[str, set[str]] = defaultdict(set)
     player_rounds: Counter[str] = Counter()
     player_names: dict[str, str] = {}
+    player_maps: dict[str, Counter[str]] = defaultdict(Counter)
     total_replays = 0
 
     for rid, data in _iter_replays():
@@ -97,6 +98,7 @@ def patterns_meta():
                     continue
                 player_matches[pid].add(rid)
                 player_rounds[pid] += 1
+                player_maps[pid][m] += 1
                 if p.get("name"):
                     player_names[pid] = p["name"]
 
@@ -110,6 +112,7 @@ def patterns_meta():
             "name": player_names.get(pid, pid),
             "matches": len(player_matches[pid]),
             "rounds": player_rounds[pid],
+            "maps": dict(player_maps[pid].most_common()),
         }
         for pid in sorted(
             player_matches.keys(),

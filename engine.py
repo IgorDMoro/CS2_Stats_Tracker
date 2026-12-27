@@ -171,7 +171,7 @@ def compute(
         bm = [b for b in bomb_events if inside(b)]
 
         plant_event = next(
-            (b for b in bm if str(b.get("event", "")).lower() in {"plant", "bomb_planted", "planted"}),
+            (b for b in bm if str(b.get("event", "")).lower() in {"finish_plant", "plant", "bomb_planted", "planted"}),
             None,
         )
         plant_tick = plant_event.get("tick") if plant_event else None

@@ -6,7 +6,7 @@ createApp({
   data() {
     return {
       tabs: [
-        { id: 'import', label: 'Importar', needsMatch: false },
+        { id: 'import', label: 'Partidas', needsMatch: false },
         { id: 'analysis', label: 'Análise', needsMatch: true },
         { id: 'compare', label: 'Comparar', needsMatch: true },
         { id: 'evolution', label: 'Evolução', needsMatch: false },
@@ -25,6 +25,9 @@ createApp({
 
       tradeWindow: 5.0,
       match: null,
+      library: [],
+      topAlerts: [],
+      roundFilter: { result: '', side: '', buy: '', site: '' },
       selectedPlayerIdx: 0,
       sideFilter: 'all',
       sideOptions: [
@@ -135,6 +138,46 @@ createApp({
       if (this.alertsTypeFilter === 'all') return items;
       return items.filter(it => it.type === this.alertsTypeFilter);
     },
+    groups() {
+      return [
+        { label: 'Partidas', tabs: ['import'] },
+        { label: 'Partida', tabs: ['analysis', 'compare', 'replay', 'alerts'], needsMatch: true },
+        { label: 'Meu desempenho', tabs: ['evolution', 'patterns'] },
+        { label: '⚙', tabs: ['settings'] },
+      ];
+    },
+    activeGroup() { return this.groups.find(g => g.tabs.includes(this.activeTab)); },
+    subLabels() { return { analysis: 'Resumo', compare: 'Duelos', replay: 'Replay', alerts: 'Revisar', evolution: 'Evolução', patterns: 'Padrões' }; },
+    highlights() {
+      const list = this.currentCategories.filter(c => c.score !== null).sort((a, b) => b.score - a.score);
+      const n = Math.min(3, Math.floor(list.length / 2));
+      return [
+        { title: 'Pontos fortes', color: 'text-pos', items: list.slice(0, n) },
+        { title: 'Pontos a melhorar', color: 'text-neg', items: list.slice(list.length - n).reverse() },
+      ];
+    },
+    buyTypes() {
+      return [...new Set((this.match?.rounds || []).map(r => this.roundInfo(r).buy).filter(Boolean))];
+    },
+    duelCounts() {
+      const out = {};
+      for (const r of this.match?.rounds || []) {
+        for (const k of r.kills || []) {
+          const key = `${k.attacker}>${k.victim}`;
+          out[key] = (out[key] || 0) + 1;
+        }
+      }
+      return out;
+    },
+    teams() {
+      const list = (this.match?.players || []).map((p, idx) => ({ p, idx }));
+      const mine = list.find(x => String(x.p.steamid) === String(this.settings.steam_id64 || '').trim())?.p.team;
+      return (mine === 'B' ? ['B', 'A'] : ['A', 'B']).map(id => ({
+        id,
+        label: mine ? (id === mine ? 'Seu time' : 'Adversário') : `Time ${id}`,
+        players: list.filter(x => x.p.team === id),
+      }));
+    },
     selectedPlayer() {
       if (!this.match || !this.match.players.length) return null;
       return this.match.players[this.selectedPlayerIdx] || this.match.players[0];
@@ -172,14 +215,11 @@ createApp({
         return Math.round(Math.max(0, Math.min(1, r)) * 100);
       };
       return [
-        { key: 'dpr', metaKey: 'dpr', label: 'DPR', display: this.fmt(s.dpr), bar: lin(s.dpr, 0.45, 0.95, true) },
         { key: 'kast', metaKey: 'kast_pct', label: 'KAST', display: this.fmt(s.kast_pct, '%'), bar: lin(s.kast_pct, 45, 88) },
         { key: 'mk', metaKey: 'multi_kill_pct', label: 'Multi-kill', display: this.fmt(s.multi_kill_pct, '%'), bar: lin(s.multi_kill_pct, 5, 35) },
         { key: 'adr', metaKey: 'adr', label: 'ADR', display: this.fmt(s.adr), bar: lin(s.adr, 40, 110) },
-        { key: 'kpr', metaKey: 'kpr', label: 'KPR', display: this.fmt(s.kpr), bar: lin(s.kpr, 0.35, 1.05) },
         { key: 'kda', metaKey: null, label: 'K / D / A', display: `${s.kills ?? 'N/D'} / ${s.deaths ?? 'N/D'} / ${s.assists ?? 'N/D'}`, bar: lin(s.kd, 0.5, 1.6) },
         { key: 'hs', metaKey: 'hs_pct', label: 'Headshot %', display: this.fmt(s.hs_pct, '%'), bar: lin(s.hs_pct, 15, 70) },
-        { key: 'kd', metaKey: 'kd', label: 'K/D', display: this.fmt(s.kd), bar: lin(s.kd, 0.5, 1.6) },
       ];
     },
     playerA() {
@@ -209,6 +249,7 @@ createApp({
   },
 
   watch: {
+    selectedPlayer() { this.loadTopAlerts(); },
     activeTab(val) {
       this.$nextTick(() => {
         if (val === 'analysis') {
@@ -235,6 +276,7 @@ createApp({
   },
 
   mounted() {
+    this.loadLibrary();
     this.loadSettings();
     this.loadReplays();
     window.addEventListener('resize', () => {
@@ -335,18 +377,20 @@ createApp({
         if (!res.ok) throw new Error('Falha ao ler metadados de replays.');
         const meta = await res.json();
         this.patternsMeta = meta;
-        if (!this.patternsFilter.map && meta.maps.length) {
-          this.patternsFilter.map = meta.maps[0].map;
+        if (!meta.players.some(p => p.id === this.patternsFilter.player_id)) {
+          this.patternsFilter.player_id = meta.recommended_player_id || '';
         }
-        if (!this.patternsFilter.player_id && meta.recommended_player_id) {
-          this.patternsFilter.player_id = meta.recommended_player_id;
-        }
+        this.fixPatternsMap();
         if (this.patternsFilter.map && this.patternsFilter.player_id) {
           await this.loadPatternsData();
         }
       } catch (e) {
         this.patternsError = e.message || 'Erro ao carregar metadados.';
       }
+    },
+    fixPatternsMap() {
+      const maps = Object.keys(this.patternsMeta.players.find(p => p.id === this.patternsFilter.player_id)?.maps || {});
+      if (!maps.includes(this.patternsFilter.map)) this.patternsFilter.map = maps[0] || '';
     },
     async loadPatternsData() {
       const { map, side, player_id } = this.patternsFilter;
@@ -658,7 +702,55 @@ createApp({
         this.loading = false;
       }
     },
+    async loadLibrary() {
+      try {
+        const res = await fetch('/api/matches');
+        if (res.ok) this.library = await res.json();
+      } catch (_) {}
+    },
+    async openMatch(id) {
+      this.clearError();
+      try {
+        const res = await fetch(`/api/matches/${id}`);
+        const data = await res.json();
+        if (!res.ok) throw data;
+        this.applyMatch(data);
+      } catch (e) {
+        this.showError(e, () => this.openMatch(id));
+      }
+    },
+    async loadTopAlerts() {
+      this.topAlerts = [];
+      const player = this.selectedPlayer;
+      const rid = this.match?.replay_id;
+      if (!player || !rid) return;
+      try {
+        const res = await fetch(`/api/alerts?${new URLSearchParams({ replay_id: rid, player_id: player.steamid })}`);
+        if (!res.ok || player !== this.selectedPlayer) return;
+        const items = (await res.json()).items || [];
+        this.topAlerts = [...new Map(items.map(a => [a.type, a])).values()].slice(0, 3);
+      } catch (_) {}
+    },
+    roundInfo(r) {
+      const mine = this.teams[0]?.id;
+      const won = r.winner_team === mine;
+      const other = r.winner_side === 'terrorist' ? 'counter-terrorist' : 'terrorist';
+      const side = won ? r.winner_side : other;
+      return { result: won ? 'won' : 'lost', side, buy: side === 'terrorist' ? r.buy_type_t : r.buy_type_ct, site: r.site };
+    },
+    roundMatches(r) {
+      const info = this.roundInfo(r);
+      return Object.entries(this.roundFilter).every(([k, v]) => !v || info[k] === v);
+    },
+    flash(a, b) { return this.match?.flash_matrix?.[`${a.steamid}>${b.steamid}`] || [0, 0]; },
+    duel(a, b) { return this.duelCounts[`${a.steamid}>${b.steamid}`] || 0; },
+    reasonIcon(reason) {
+      const r = String(reason || '').toLowerCase();
+      return r.includes('defus') ? '✂' : r.includes('explod') ? '💣' : r.includes('time') ? '⏱' : '☠';
+    },
     applyMatch(data) {
+      this.roundFilter = { result: '', side: '', buy: '', site: '' };
+      this.loadLibrary();
       this.match = data;
       // abre no jogador das Configurações, se ele estiver na partida
       const mine = String(this.settings.steam_id64 || '').trim();
