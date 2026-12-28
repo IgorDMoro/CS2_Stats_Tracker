@@ -1,6 +1,10 @@
 /* Frontend Vue 3 + Apache ECharts para o CS2 Stats Tracker */
 const { createApp } = Vue;
 
+function readSidebarPref() {
+  try { return localStorage.getItem('layout') === 'side'; } catch { return false; }
+}
+
 createApp({
   components: { 'evolution-view': window.EvolutionView },
   data() {
@@ -16,6 +20,7 @@ createApp({
         { id: 'settings', label: 'Configurações', needsMatch: false },
       ],
       activeTab: 'import',
+      sidebar: readSidebarPref(),
       loading: false,
       loadingMessage: '',
       errorMsg: '',
@@ -249,6 +254,11 @@ createApp({
   },
 
   watch: {
+    // #app é o contêiner do Vue e não aceita :class no HTML
+    sidebar: {
+      immediate: true,
+      handler(on) { document.getElementById('app').classList.toggle('layout-side', on); },
+    },
     selectedPlayer() { this.loadTopAlerts(); },
     activeTab(val) {
       this.$nextTick(() => {
@@ -262,6 +272,8 @@ createApp({
         } else if (val === 'alerts') {
           this.loadAlerts();
         }
+        // Cobre troca de layout feita enquanto o gráfico estava oculto
+        this.$nextTick(() => Object.values(this.charts).forEach(c => c && c.resize()));
       });
     },
     selectedPlayerIdx() {
@@ -285,6 +297,20 @@ createApp({
   },
 
   methods: {
+    toggleSidebar() {
+      const apply = async () => {
+        this.sidebar = !this.sidebar;
+        try { localStorage.setItem('layout', this.sidebar ? 'side' : 'top'); } catch {}
+        await this.$nextTick();
+        // Os gráficos precisam recalcular a largura disponível
+        window.dispatchEvent(new Event('resize'));
+      };
+      // Navegadores sem View Transitions trocam direto
+      if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+      const root = document.documentElement;
+      root.classList.add('moving-menu');
+      document.startViewTransition(apply).finished.finally(() => root.classList.remove('moving-menu'));
+    },
     fmt(val, suffix = '') {
       if (val === null || val === undefined || Number.isNaN(val)) return 'N/D';
       return `${val}${suffix}`;
