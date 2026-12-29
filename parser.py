@@ -12,7 +12,7 @@ from typing import Any
 from awpy import Demo
 
 from config import MAX_EXTRACTED_BYTES
-from engine import CT, T, build_profile, compute, merge_buckets, summarize
+from engine import CT, T, build_profile, compute, compute_round_context_metrics, merge_buckets, summarize
 from rating import estimate_rating
 from replay import save_replay
 
@@ -242,12 +242,31 @@ def _analyze_dem(
         r_ct = ct_profile["summary"]["rating_est"] if ct_profile else None
         all_profile = build_profile(total_bucket, rating_t=r_t, rating_ct=r_ct)
 
+        ctx_rounds = []
+        for h in round_history:
+            rn = h.get("round_num")
+            roster = rosters.get(rn, {})
+            if sid not in roster:
+                continue
+            _, p_side = roster[sid]
+            dead_in_round = any(str(k.get("victim")) == str(sid) for k in (h.get("kills") or []))
+            econ_info = economy.get((rn, p_side), {}) if economy else {}
+            ctx_rounds.append({
+                "round": rn,
+                "winner": h.get("winner_side"),
+                "player_side": p_side,
+                "survived": not dead_in_round,
+                "economy": econ_info.get("buy_type"),
+            })
+        context_metrics = compute_round_context_metrics(ctx_rounds, str(sid))
+
         players_payload.append(
             {
                 "steamid": str(sid),
                 "name": p["name"],
                 "avatar": None,
                 "team": "A" if sid in team_a else "B",
+                "context": context_metrics,
                 # Compatibilidade com UI/API anterior
                 "all": all_profile["legacy"],
                 **({("T"): t_profile["legacy"]} if t_profile else {}),

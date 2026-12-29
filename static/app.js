@@ -49,6 +49,10 @@ createApp({
       compareIdxB: 1,
 
       replays: { directory: '', exists: false, files: [] },
+      replaysScan: null,
+      batchAnalyzing: false,
+      batchResult: null,
+      restoreStatus: '',
       shareCodeInput: '',
       decodedShare: null,
       steamSyncResult: null,
@@ -225,6 +229,11 @@ createApp({
         { key: 'adr', metaKey: 'adr', label: 'ADR', display: this.fmt(s.adr), bar: lin(s.adr, 40, 110) },
         { key: 'kda', metaKey: null, label: 'K / D / A', display: `${s.kills ?? 'N/D'} / ${s.deaths ?? 'N/D'} / ${s.assists ?? 'N/D'}`, bar: lin(s.kd, 0.5, 1.6) },
         { key: 'hs', metaKey: 'hs_pct', label: 'Headshot %', display: this.fmt(s.hs_pct, '%'), bar: lin(s.hs_pct, 15, 70) },
+        { key: 'kpr', metaKey: 'kpr', label: 'KPR', display: this.fmt(s.kpr), bar: lin(s.kpr, 0.35, 1.1) },
+        { key: 'dpr', metaKey: 'dpr', label: 'DPR', display: this.fmt(s.dpr), bar: lin(s.dpr, 0.4, 1.0, true) },
+        { key: 'trade_k', metaKey: 'trade_kills_pct', label: 'Trade kills', display: s.trade_kills ?? 'N/D', bar: null },
+        { key: 'd_traded', metaKey: 'deaths_traded_pct', label: 'Mortes trocadas %', display: this.fmt(s.deaths_traded_pct, '%'), bar: lin(s.deaths_traded_pct, 0, 50) },
+        { key: 'clutches', metaKey: 'clutches_24', label: 'Clutches', display: s.clutches ?? 'N/D', bar: null },
       ];
     },
     playerA() {
@@ -676,7 +685,60 @@ createApp({
       try {
         const res = await fetch('/api/replays');
         if (res.ok) this.replays = await res.json();
+        await this.scanReplays();
       } catch (_) {}
+    },
+    async scanReplays() {
+      try {
+        const res = await fetch('/api/replays/scan');
+        if (res.ok) this.replaysScan = await res.json();
+      } catch (_) {}
+    },
+    async analyzeBatchNewReplays() {
+      const files = (this.replaysScan?.new_files || []).map(f => f.filename);
+      if (!files.length) return;
+      this.batchAnalyzing = true;
+      this.batchResult = null;
+      try {
+        const res = await fetch('/api/replays/analyze-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filenames: files }),
+        });
+        if (res.ok) {
+          this.batchResult = await res.json();
+          await this.scanReplays();
+        }
+      } catch (_) {
+        this.batchResult = { total: files.length, succeeded: 0 };
+      } finally {
+        this.batchAnalyzing = false;
+      }
+    },
+    async restoreBackup(event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      if (!window.confirm(`Restaurar o backup "${file.name}"? Isso substituirá o banco de dados atual.`)) {
+        event.target.value = '';
+        return;
+      }
+      this.restoreStatus = 'Restaurando...';
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await fetch('/api/backup/restore', { method: 'POST', body: fd });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          this.restoreStatus = err.detail || 'Falha ao restaurar backup.';
+        } else {
+          const data = await res.json();
+          this.restoreStatus = `Backup restaurado com sucesso (${Math.round((data.size_bytes || 0) / 1024)} KB). Recarregue a página.`;
+        }
+      } catch (_) {
+        this.restoreStatus = 'Erro ao enviar arquivo de backup.';
+      } finally {
+        event.target.value = '';
+      }
     },
 
     onDropFile(e) {

@@ -372,7 +372,11 @@ def api_export_csv(steamid: str = Query(default="")):
     matches = list_matches(sid)
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["match_id", "date", "map", "rounds", "kills", "deaths", "assists", "adr", "kd", "rating_est", "source"])
+    writer.writerow([
+        "match_id", "date", "map", "rounds", "kills", "deaths", "assists",
+        "adr", "kd", "rating_est", "kast", "hs", "open_k", "open_d",
+        "trade_k", "clutches", "swing_est", "source",
+    ])
     for m in matches:
         s = ((m.get("stats") or {}).get("all") or {}).get("summary") or {}
         ts = m.get("played_at") or m.get("imported_at") or 0
@@ -380,7 +384,15 @@ def api_export_csv(steamid: str = Query(default="")):
         writer.writerow([
             m.get("id", ""), date_str, m.get("map", ""), m.get("rounds", ""),
             s.get("kills", ""), s.get("deaths", ""), s.get("assists", ""),
-            s.get("adr", ""), s.get("kd", ""), s.get("rating_est", ""), m.get("source", ""),
+            s.get("adr", ""), s.get("kd", ""), s.get("rating_est", ""),
+            s.get("kast_pct", m.get("kast", "")),
+            s.get("hs_pct", m.get("hs", "")),
+            s.get("opening_kills", m.get("open_k", "")),
+            s.get("opening_deaths", m.get("open_d", "")),
+            s.get("trade_kills", m.get("trade_k", "")),
+            s.get("clutches", m.get("clutches", "")),
+            s.get("round_swing_est", m.get("swing_est", "")),
+            m.get("source", ""),
         ])
     return Response(
         content=buf.getvalue(),

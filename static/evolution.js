@@ -6,7 +6,8 @@ window.EvolutionView = {
     insights: null, goals: [], goalMetrics: {},
     newGoal: { metric: 'adr', label: '', target: 75, op: '>=', window: 10 },
     sessions: [], relations: [], review: null, reviewLoading: false,
-    coach: null, benchmark: null, goalSuggestions: [],
+    coach: null, benchmark: null, benchmarkProfile: 'premier_avg',
+    evoStats: null, evoWindow: 10, goalSuggestions: [],
   }),
   async mounted() {
     try {
@@ -18,7 +19,8 @@ window.EvolutionView = {
       this.selectLast(0);
       await Promise.all([
         this.loadInsights(), this.loadGoals(), this.loadSessions(),
-        this.loadRelations(), this.loadCoach(), this.loadBenchmark(),
+        this.loadRelations(), this.loadCoach(), this.loadBenchmark(this.benchmarkProfile),
+        this.loadEvoStats(this.evoWindow),
       ]);
     } catch (e) {
       this.error = 'Não foi possível carregar o histórico.';
@@ -120,9 +122,17 @@ window.EvolutionView = {
       } catch (e) { /* silencioso */ }
     },
     async loadBenchmark(profile = 'premier_avg') {
+      this.benchmarkProfile = profile;
       try {
         const res = await fetch(`/api/benchmark?profile=${encodeURIComponent(profile)}`);
         if (res.ok) this.benchmark = await res.json();
+      } catch (e) { /* silencioso */ }
+    },
+    async loadEvoStats(win = 10) {
+      this.evoWindow = win;
+      try {
+        const res = await fetch(`/api/evolution/stats?window=${encodeURIComponent(win)}`);
+        if (res.ok) this.evoStats = await res.json();
       } catch (e) { /* silencioso */ }
     },
     draw() {
@@ -292,10 +302,11 @@ window.EvolutionView = {
             <div class="text-xs text-muted">{{ w.recommendation }}</div>
           </div>
           <div v-if="insights?.utility?.replays_scanned" class="pt-2 border-t border-border text-xs text-muted grid grid-cols-2 gap-2 tabular-nums">
-            <span>Flashes sem cegar: <strong class="text-text">{{ insights.utility.flashes_empty }}/{{ insights.utility.flashes_thrown }}</strong></span>
+            <span>Flashes sem cegar: <strong class="text-text">{{ insights.utility.flashes_empty }}/{{ insights.utility.flashes_thrown }}</strong> ({{ insights.utility.empty_flash_pct ?? 'N/D' }}%)</span>
             <span>Inimigos / aliados cegados: <strong class="text-text">{{ insights.utility.enemy_blinds }} / {{ insights.utility.team_blinds }}</strong></span>
-            <span>HEs sem dano: <strong class="text-text">{{ insights.utility.hes_zero_dmg }}/{{ insights.utility.hes_thrown }}</strong></span>
+            <span>HEs sem dano: <strong class="text-text">{{ insights.utility.hes_zero_dmg }}/{{ insights.utility.hes_thrown }}</strong> ({{ insights.utility.zero_dmg_he_pct ?? 'N/D' }}%)</span>
             <span>Dano médio HE: <strong class="text-text">{{ insights.utility.avg_he_dmg ?? 'N/D' }}</strong></span>
+            <span>Mortes por granada: <strong class="text-text">{{ insights.utility.grenade_deaths ?? 'N/D' }}</strong></span>
           </div>
         </div>
         <div class="bg-surface border border-border rounded-xl p-4 space-y-3">
@@ -372,10 +383,20 @@ window.EvolutionView = {
         <p v-if="reviewLoading" class="text-sm text-muted">Gerando análise…</p>
         <template v-else-if="review">
           <div class="grid md:grid-cols-2 gap-3 text-sm tabular-nums">
-            <div class="bg-panel border border-border rounded-lg p-3">
+            <div class="bg-panel border border-border rounded-lg p-3 space-y-1.5">
               <div class="text-xs text-muted mb-1">T vs CT na partida</div>
-              <div class="flex justify-between"><span>TR</span><strong>{{ review.sides.T ? (Number(review.sides.T.rating_est).toFixed(2) + ' rating · ' + Number(review.sides.T.adr).toFixed(1) + ' ADR') : 'N/D' }}</strong></div>
-              <div class="flex justify-between"><span>CT</span><strong>{{ review.sides.CT ? (Number(review.sides.CT.rating_est).toFixed(2) + ' rating · ' + Number(review.sides.CT.adr).toFixed(1) + ' ADR') : 'N/D' }}</strong></div>
+              <div v-for="sideKey in ['T', 'CT']" :key="sideKey" class="flex flex-wrap justify-between gap-2 text-xs">
+                <span class="font-semibold">{{ sideKey === 'T' ? 'TR' : 'CT' }}</span>
+                <span v-if="review.sides[sideKey]">
+                  <strong>{{ Number(review.sides[sideKey].rating_est).toFixed(2) }}</strong> rating ·
+                  <strong>{{ Number(review.sides[sideKey].adr).toFixed(1) }}</strong> ADR ·
+                  K/D <strong>{{ review.sides[sideKey].kd ?? 'N/D' }}</strong> ·
+                  KAST <strong>{{ review.sides[sideKey].kast ?? 'N/D' }}%</strong> ·
+                  HS <strong>{{ review.sides[sideKey].hs ?? 'N/D' }}%</strong> ·
+                  Open <strong>{{ review.sides[sideKey].open_k ?? 'N/D' }}/{{ review.sides[sideKey].open_d ?? 'N/D' }}</strong>
+                </span>
+                <span v-else class="text-muted">N/D</span>
+              </div>
             </div>
             <div class="bg-panel border border-border rounded-lg p-3">
               <div class="text-xs text-muted mb-1">Vs média histórica ({{ review.baseline_matches }} partida(s))</div>
@@ -401,16 +422,23 @@ window.EvolutionView = {
         <div class="bg-surface border border-border rounded-xl p-4 space-y-2">
           <h3 class="font-semibold">Sessões recentes (intervalo &le; 2h)</h3>
           <p v-if="!sessions.length" class="text-sm text-muted">Nenhuma sessão encontrada.</p>
-          <div v-for="(s, i) in sessions.slice(0, 6)" :key="i" class="bg-panel border border-border rounded-lg p-2.5 text-xs flex justify-between items-center tabular-nums">
-            <div>
-              <strong>{{ s.matches_count }} partida(s)</strong>
-              <span class="text-muted"> · {{ s.maps.map(m => m.replace('de_', '')).join(', ') }}</span>
+          <div v-for="(s, i) in sessions.slice(0, 6)" :key="i" class="bg-panel border border-border rounded-lg p-2.5 text-xs space-y-1 tabular-nums">
+            <div class="flex justify-between items-center gap-2">
+              <div>
+                <strong>{{ s.matches_count }} partida(s)</strong>
+                <span class="text-muted"> · {{ s.maps.map(m => m.replace('de_', '')).join(', ') }}</span>
+              </div>
+              <div class="text-right">
+                <span>Rating <strong>{{ s.rating_est ?? 'N/D' }}</strong></span>
+                <span v-if="s.trend_rating !== null" :class="s.trend_rating >= 0 ? 'text-pos' : 'text-neg'">
+                  ({{ s.trend_rating >= 0 ? '+' : '' }}{{ s.trend_rating.toFixed(2) }})
+                </span>
+              </div>
             </div>
-            <div class="text-right">
-              <span>Rating <strong>{{ s.rating_est ?? 'N/D' }}</strong></span>
-              <span v-if="s.trend_rating !== null" :class="s.trend_rating >= 0 ? 'text-pos' : 'text-neg'">
-                ({{ s.trend_rating >= 0 ? '+' : '' }}{{ s.trend_rating.toFixed(2) }})
-              </span>
+            <div class="flex flex-wrap gap-3 text-muted">
+              <span>ADR: <strong class="text-text">{{ s.adr ?? 'N/D' }}</strong></span>
+              <span>KAST: <strong class="text-text">{{ s.kast ?? 'N/D' }}%</strong></span>
+              <span>1ª → última: <strong class="text-text">{{ s.first_rating ?? 'N/D' }} → {{ s.last_rating ?? 'N/D' }}</strong></span>
             </div>
           </div>
         </div>
@@ -419,8 +447,119 @@ window.EvolutionView = {
           <p v-if="!relations.length" class="text-sm text-muted">Nenhum jogador apareceu em 2+ partidas ainda.</p>
           <div v-for="p in relations.slice(0, 8)" :key="p.steamid" class="bg-panel border border-border rounded-lg p-2.5 text-xs flex justify-between items-center tabular-nums">
             <span><strong>{{ p.name }}</strong> <span class="text-muted">({{ p.matches }} partida(s))</span></span>
-            <span>Seu rating médio: <strong>{{ p.my_avg_rating ?? 'N/D' }}</strong></span>
+            <span>Rating: <strong>{{ p.my_avg_rating ?? 'N/D' }}</strong> · ADR: <strong>{{ p.my_avg_adr ?? 'N/D' }}</strong></span>
           </div>
+        </div>
+      </div>
+      <div v-if="evoStats" class="bg-surface border border-border rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h3 class="font-semibold">Estatísticas de evolução e outliers</h3>
+          <div class="flex gap-1 text-xs">
+            <button v-for="w in [5, 10, 20, 50]" :key="w" @click="loadEvoStats(w)"
+              class="px-2.5 py-1 rounded border"
+              :class="evoWindow === w ? 'bg-primary text-black border-primary font-semibold' : 'bg-panel border-border'">
+              {{ w }}p
+            </button>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-4 text-xs tabular-nums text-muted">
+          <span>Consistência: <strong class="text-text">{{ evoStats.consistency_score ?? 'N/D' }}</strong></span>
+          <span>Recentes 5 vs geral:
+            <strong :class="(evoStats.recent_5_vs_all ?? 0) >= 0 ? 'text-pos' : 'text-neg'">
+              {{ evoStats.recent_5_vs_all !== null && evoStats.recent_5_vs_all !== undefined ? ((evoStats.recent_5_vs_all >= 0 ? '+' : '') + evoStats.recent_5_vs_all) : 'N/D' }}
+            </strong>
+          </span>
+        </div>
+        <div v-if="evoStats.outliers?.length" class="space-y-1.5">
+          <div class="text-xs text-muted">Partidas fora do padrão (|z-score| &ge; 1,5)</div>
+          <div v-for="o in evoStats.outliers" :key="o.match_id || o.id" class="bg-panel border border-border rounded-lg p-2.5 text-xs flex justify-between items-center tabular-nums">
+            <span>
+              <strong>{{ o.map || 'N/D' }}</strong>
+              <span class="text-muted"> · rating {{ o.rating_est ?? o.value ?? 'N/D' }} · z={{ o.z_score ?? 'N/D' }}</span>
+            </span>
+            <button @click="openReview(o.match_id || o.id)" class="text-primary underline">Abrir Review</button>
+          </div>
+        </div>
+        <p v-else class="text-xs text-muted">Nenhum outlier (|z-score| &ge; 1,5) na janela selecionada.</p>
+      </div>
+      <div v-if="coach" class="bg-surface border border-border rounded-xl p-4 space-y-3">
+        <h3 class="font-semibold">Diagnóstico / Coach</h3>
+        <div class="grid md:grid-cols-2 gap-3 text-xs">
+          <div class="space-y-1.5">
+            <div class="text-pos font-semibold">Pontos fortes</div>
+            <p v-if="!coach.strengths?.length" class="text-muted">N/D</p>
+            <div v-for="(s, i) in (coach.strengths || [])" :key="i" class="bg-panel border border-border rounded-lg p-2.5">
+              <strong>{{ s.title || s }}</strong>
+              <div v-if="s.evidence" class="text-muted mt-0.5">{{ s.evidence }}</div>
+            </div>
+          </div>
+          <div class="space-y-1.5">
+            <div class="text-neg font-semibold">Pontos fracos</div>
+            <p v-if="!coach.weaknesses?.length" class="text-muted">N/D</p>
+            <div v-for="(w, i) in (coach.weaknesses || [])" :key="i" class="bg-panel border border-border rounded-lg p-2.5 space-y-0.5">
+              <strong>{{ w.title || w }}</strong>
+              <div v-if="w.metric || w.sample" class="text-primary tabular-nums">{{ w.metric }} <span v-if="w.sample">· amostra: {{ w.sample }}</span></div>
+              <div v-if="w.recommendation" class="text-muted">{{ w.recommendation }}</div>
+            </div>
+          </div>
+        </div>
+        <div v-if="coach.recommendations?.length" class="text-xs space-y-1">
+          <div class="font-semibold text-primary">Recomendações</div>
+          <ul class="list-disc list-inside text-muted space-y-0.5">
+            <li v-for="(r, i) in coach.recommendations" :key="i">{{ r }}</li>
+          </ul>
+        </div>
+        <div v-if="coach.map_trends?.length" class="overflow-x-auto">
+          <div class="text-xs font-semibold mb-1.5">Tendências por mapa</div>
+          <table class="w-full text-xs tabular-nums text-left">
+            <thead class="text-muted">
+              <tr><th class="py-1">Mapa</th><th>Partidas</th><th>All (rating / ADR)</th><th>TR</th><th>CT</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="mt in coach.map_trends" :key="mt.map" class="border-t border-border">
+                <td class="py-1.5 font-medium">{{ mt.map }}</td>
+                <td>{{ mt.matches ?? mt.count ?? 'N/D' }}</td>
+                <td>{{ mt.all?.rating_est ?? 'N/D' }} / {{ mt.all?.adr ?? 'N/D' }}</td>
+                <td>{{ mt.T?.rating_est ?? 'N/D' }} / {{ mt.T?.adr ?? 'N/D' }}</td>
+                <td>{{ mt.CT?.rating_est ?? 'N/D' }} / {{ mt.CT?.adr ?? 'N/D' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="coach.disclaimer" class="text-[11px] text-muted pt-1 border-t border-border">{{ coach.disclaimer }}</p>
+      </div>
+      <div v-if="benchmark" class="bg-surface border border-border rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h3 class="font-semibold">Benchmark</h3>
+          <select :value="benchmarkProfile" @change="loadBenchmark($event.target.value)" class="bg-panel border border-border rounded-lg px-2.5 py-1 text-xs">
+            <option v-for="p in (benchmark.available_profiles || ['premier_avg', 'premier_high', 'pro_reference'])" :key="p" :value="p">
+              {{ p === 'premier_avg' ? 'Premier Média' : (p === 'premier_high' ? 'Premier Alto' : (p === 'pro_reference' ? 'Pro Reference' : p)) }}
+            </option>
+          </select>
+        </div>
+        <div v-if="benchmark.metrics || benchmark.comparison" class="overflow-x-auto">
+          <table class="w-full text-xs tabular-nums text-left">
+            <thead class="text-muted">
+              <tr><th class="py-1">Métrica</th><th>Atual</th><th>Referência</th><th>Delta</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="k in ['rating_est', 'adr', 'kast', 'kd', 'hs', 'open_death_rate']" :key="k" class="border-t border-border">
+                <template v-for="row in [(benchmark.metrics || benchmark.comparison)[k] || {}]" :key="k + '-r'">
+                  <td class="py-1.5 font-medium">{{ row.label || k }}</td>
+                  <td>{{ row.current ?? 'N/D' }}</td>
+                  <td>{{ row.reference ?? 'N/D' }}</td>
+                  <td :class="row.delta === null || row.delta === undefined ? 'text-muted' : ((k === 'open_death_rate' ? row.delta <= 0 : row.delta >= 0) ? 'text-pos' : 'text-neg')">
+                    {{ row.delta !== null && row.delta !== undefined ? ((row.delta >= 0 ? '+' : '') + row.delta) : 'N/D' }}
+                  </td>
+                </template>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="text-[11px] text-muted space-y-0.5 pt-1 border-t border-border">
+          <div v-if="benchmark.context"><strong>Contexto:</strong> {{ benchmark.context }}</div>
+          <div v-if="benchmark.source"><strong>Fonte:</strong> {{ benchmark.source }}</div>
+          <div v-if="benchmark.methodology"><strong>Metodologia:</strong> {{ benchmark.methodology }}</div>
         </div>
       </div>
     </template>
