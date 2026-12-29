@@ -65,6 +65,19 @@ def init_db(db_path: Path | None = None) -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS goals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                metric TEXT NOT NULL,
+                label TEXT NOT NULL,
+                target REAL NOT NULL,
+                op TEXT NOT NULL DEFAULT '>=',
+                window INTEGER NOT NULL DEFAULT 10,
+                created_at REAL NOT NULL
+            )
+            """
+        )
 
 
 def get_raw_settings(db_path: Path | None = None) -> dict[str, Any]:

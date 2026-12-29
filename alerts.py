@@ -26,6 +26,8 @@ GRENADE_LABELS = {
 
 ALERT_LABELS = {
     "isolated_death": "Morte isolada",
+    "opening_death": "Primeira morte do round",
+    "man_advantage_death": "Morte com vantagem numérica",
     "empty_flash": "Flash sem cegar inimigo",
     "zero_dmg_he": "HE sem dano",
     "grenade_death": "Morte com granada na mão",
@@ -108,6 +110,16 @@ def get_alerts(
 
     items: list[dict[str, Any]] = []
     summary = {k: 0 for k in ALERT_LABELS}
+    utility_summary = {
+        "flashes_thrown": 0,
+        "flashes_empty": 0,
+        "enemy_blinds": 0,
+        "team_blinds": 0,
+        "hes_thrown": 0,
+        "hes_zero_dmg": 0,
+        "he_enemy_dmg": 0,
+        "grenade_deaths": 0,
+    }
     has_detailed_events = False
 
     for r in rounds:
@@ -115,8 +127,10 @@ def get_alerts(
         frames = r.get("frames") or []
         ev = r.get("events") or {}
 
-        # 1) Kills: morte isolada & morte com granada na mão
-        for k in ev.get("kills") or []:
+        # 1) Kills: morte isolada, primeira morte, vantagem numérica & morte com granada na mão
+        kills = sorted(ev.get("kills") or [], key=lambda x: float(x.get("t") or 0.0))
+        first_kill_id = kills[0] if kills else None
+        for k in kills:
             vid = k.get("victim_id")
             if not match_player(vid):
                 continue
@@ -126,12 +140,31 @@ def get_alerts(
             seek_t = round(max(0.0, kt - 2.0), 1)
             vx, vy = k.get("vx"), k.get("vy")
 
+            # Primeira morte do round
+            if k is first_kill_id:
+                items.append({
+                    "type": "opening_death",
+                    "label": ALERT_LABELS["opening_death"],
+                    "round": rn,
+                    "t": round(kt, 1),
+                    "seek_t": seek_t,
+                    "player_id": str(vid),
+                    "player_name": vname,
+                    "side": vside,
+                    "reason": (
+                        f"Primeira eliminação sofrida no round (aos {round(kt, 1)}s, para {k.get('attacker') or '?'}). "
+                        "Revise se havia cobertura, utilitário ou se o duelo era necessário."
+                    ),
+                })
+                summary["opening_death"] += 1
+
             # Morte com granada na mão
             vw = (k.get("victim_weapon") or "").lower()
             if "victim_weapon" in k:
                 has_detailed_events = True
             if vw in GRENADE_LABELS:
                 glabel = GRENADE_LABELS[vw]
+                utility_summary["grenade_deaths"] += 1
                 items.append({
                     "type": "grenade_death",
                     "label": ALERT_LABELS["grenade_death"],
@@ -148,30 +181,52 @@ def get_alerts(
                 })
                 summary["grenade_death"] += 1
 
+            cf = _frame_at(frames, kt) if frames else None
+
+            # Morte em vantagem numérica (antes da morte, seu lado tinha mais vivos)
+            if cf and vside:
+                all_p = cf.get("players") or []
+                alive_ally = sum(1 for p in all_p if p.get("side") == vside and (p.get("hp") or 0) > 0)
+                alive_enemy = sum(1 for p in all_p if p.get("side") and p.get("side") != vside and (p.get("hp") or 0) > 0)
+                if alive_ally > alive_enemy:
+                    items.append({
+                        "type": "man_advantage_death",
+                        "label": ALERT_LABELS["man_advantage_death"],
+                        "round": rn,
+                        "t": round(kt, 1),
+                        "seek_t": seek_t,
+                        "player_id": str(vid),
+                        "player_name": vname,
+                        "side": vside,
+                        "reason": (
+                            f"Morreu em vantagem numérica ({alive_ally}v{alive_enemy}) para {k.get('attacker') or '?'}. "
+                            "Em vantagem, jogar por troca ou tempo costuma reduzir risco."
+                        ),
+                    })
+                    summary["man_advantage_death"] += 1
+
             # Morte isolada (sem possibilidade de troca)
-            if not k.get("trade") and vx is not None and vy is not None and frames:
-                cf = _frame_at(frames, kt)
-                if cf:
-                    alive_allies, best_dist, best_name = _nearest_ally(
-                        str(vid), vside, vx, vy, cf.get("players") or []
-                    )
-                    if alive_allies > 0 and best_dist is not None and best_dist > iso_dist:
-                        items.append({
-                            "type": "isolated_death",
-                            "label": ALERT_LABELS["isolated_death"],
-                            "round": rn,
-                            "t": round(kt, 1),
-                            "seek_t": seek_t,
-                            "player_id": str(vid),
-                            "player_name": vname,
-                            "side": vside,
-                            "reason": (
-                                f"Aliado vivo mais próximo ({best_name}) estava a {round(best_dist)} u.j. "
-                                f"(acima de {round(iso_dist)} u.j.). "
-                                "Pode fazer sentido em lurk ou coleta de informação — revise se dava para jogar mais próximo para troca."
-                            ),
-                        })
-                        summary["isolated_death"] += 1
+            if not k.get("trade") and vx is not None and vy is not None and cf:
+                alive_allies, best_dist, best_name = _nearest_ally(
+                    str(vid), vside, vx, vy, cf.get("players") or []
+                )
+                if alive_allies > 0 and best_dist is not None and best_dist > iso_dist:
+                    items.append({
+                        "type": "isolated_death",
+                        "label": ALERT_LABELS["isolated_death"],
+                        "round": rn,
+                        "t": round(kt, 1),
+                        "seek_t": seek_t,
+                        "player_id": str(vid),
+                        "player_name": vname,
+                        "side": vside,
+                        "reason": (
+                            f"Aliado vivo mais próximo ({best_name}) estava a {round(best_dist)} u.j. "
+                            f"(acima de {round(iso_dist)} u.j.). "
+                            "Pode fazer sentido em lurk ou coleta de informação — revise se dava para jogar mais próximo para troca."
+                        ),
+                    })
+                    summary["isolated_death"] += 1
 
         # 2) Flashes sem cegar inimigo
         for fl in ev.get("flashes") or []:
@@ -181,11 +236,17 @@ def get_alerts(
             tid = fl.get("thrower_id")
             if not match_player(tid):
                 continue
-            if int(fl.get("enemy_blinds") or 0) == 0:
+            eb = int(fl.get("enemy_blinds") or 0)
+            tb = int(fl.get("team_blinds") or 0)
+            utility_summary["flashes_thrown"] += 1
+            utility_summary["enemy_blinds"] += eb
+            utility_summary["team_blinds"] += tb
+            if eb == 0:
+                utility_summary["flashes_empty"] += 1
                 ft = float(fl.get("t") or 0.0)
                 team_note = (
-                    f" ({fl['team_blinds']} aliado(s) cegado(s))"
-                    if int(fl.get("team_blinds") or 0) > 0
+                    f" ({tb} aliado(s) cegado(s))"
+                    if tb > 0
                     else ""
                 )
                 items.append({
@@ -212,7 +273,11 @@ def get_alerts(
             tid = he.get("thrower_id")
             if not match_player(tid):
                 continue
-            if int(he.get("enemy_dmg") or 0) == 0:
+            dmg = int(he.get("enemy_dmg") or 0)
+            utility_summary["hes_thrown"] += 1
+            utility_summary["he_enemy_dmg"] += dmg
+            if dmg == 0:
+                utility_summary["hes_zero_dmg"] += 1
                 ht = float(he.get("t") or 0.0)
                 items.append({
                     "type": "zero_dmg_he",
@@ -246,6 +311,7 @@ def get_alerts(
         "has_detailed_events": has_detailed_events,
         "players": players,
         "summary": summary,
+        "utility_summary": utility_summary,
         "total": len(items),
         "items": items,
         "disclaimer": (

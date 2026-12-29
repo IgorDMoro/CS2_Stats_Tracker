@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import os
 import tempfile
 from datetime import datetime
@@ -9,11 +11,11 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from config import BASE_DIR, MAX_UPLOAD_BYTES
+from config import BASE_DIR, DB_PATH, MAX_UPLOAD_BYTES
 from db import (
     clear_cache,
     clear_secrets,
@@ -25,8 +27,10 @@ from db import (
     update_settings,
 )
 from alerts import router as alerts_router
+from goals import router as goals_router
 from parser import analyze, sha256_file
 from patterns import router as patterns_router
+from review import router as review_router
 from history import library, list_matches, load_match, save_match, set_date
 from replay import replay_path, router as replay_router
 from steam_integration import (
@@ -45,6 +49,8 @@ init_db()
 app.include_router(replay_router)
 app.include_router(patterns_router)
 app.include_router(alerts_router)
+app.include_router(review_router)
+app.include_router(goals_router)
 
 if STATIC_DIR.is_dir():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -63,6 +69,12 @@ class SettingsPayload(BaseModel):
 
 class ReplayAnalyzePayload(BaseModel):
     filename: str
+    trade: float | None = Field(default=None, ge=1.0, le=15.0)
+    use_cache: bool = True
+
+
+class ReplayBatchPayload(BaseModel):
+    filenames: list[str] = Field(default_factory=list, max_length=50)
     trade: float | None = Field(default=None, ge=1.0, le=15.0)
     use_cache: bool = True
 
@@ -294,6 +306,77 @@ def api_analyze_replay(payload: ReplayAnalyzePayload):
         raise HTTPException(422, str(e)) from e
     except Exception as e:
         raise HTTPException(422, f"Não foi possível processar o replay: {e}") from e
+
+
+@app.post("/api/replays/analyze-batch")
+def api_analyze_replay_batch(payload: ReplayBatchPayload):
+    raw = get_raw_settings()
+    replays_dir = Path(raw.get("replays_dir", "")).resolve()
+    if not replays_dir.is_dir():
+        raise HTTPException(404, "Pasta de replays configurada não existe.")
+    trade_s = float(payload.trade if payload.trade is not None else raw.get("trade_window_s", 5.0))
+    results = []
+    for name in payload.filenames:
+        target = (replays_dir / name).resolve()
+        if target.parent != replays_dir or not target.is_file():
+            results.append({"filename": name, "ok": False, "error": "Arquivo inválido ou fora da pasta configurada."})
+            continue
+        try:
+            res = _analyze_with_cache(
+                target,
+                source_name=target.name,
+                trade_s=trade_s,
+                use_cache=payload.use_cache,
+                played_at=target.stat().st_mtime,
+            )
+            results.append({"filename": name, "ok": True, "from_cache": bool(res.get("from_cache")), "map": res.get("map")})
+        except Exception as e:
+            results.append({"filename": name, "ok": False, "error": str(e)})
+    return {"total": len(results), "succeeded": sum(1 for r in results if r["ok"]), "results": results}
+
+
+@app.get("/api/export/json")
+def api_export_json(steamid: str = Query(default="")):
+    sid = (steamid or get_raw_settings().get("steam_id64") or "").strip()
+    if not sid:
+        raise HTTPException(400, "Informe seu SteamID64 em Configurações.")
+    matches = list_matches(sid)
+    return JSONResponse(
+        content={"steamid": sid, "count": len(matches), "matches": matches},
+        headers={"Content-Disposition": 'attachment; filename="cs2stats_history.json"'},
+    )
+
+
+@app.get("/api/export/csv")
+def api_export_csv(steamid: str = Query(default="")):
+    sid = (steamid or get_raw_settings().get("steam_id64") or "").strip()
+    if not sid:
+        raise HTTPException(400, "Informe seu SteamID64 em Configurações.")
+    matches = list_matches(sid)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["match_id", "date", "map", "rounds", "kills", "deaths", "assists", "adr", "kd", "rating_est", "source"])
+    for m in matches:
+        s = ((m.get("stats") or {}).get("all") or {}).get("summary") or {}
+        ts = m.get("played_at") or m.get("imported_at") or 0
+        date_str = datetime.fromtimestamp(float(ts)).strftime("%Y-%m-%d %H:%M") if ts else ""
+        writer.writerow([
+            m.get("id", ""), date_str, m.get("map", ""), m.get("rounds", ""),
+            s.get("kills", ""), s.get("deaths", ""), s.get("assists", ""),
+            s.get("adr", ""), s.get("kd", ""), s.get("rating_est", ""), m.get("source", ""),
+        ])
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="cs2stats_history.csv"'},
+    )
+
+
+@app.get("/api/backup")
+def api_backup_db():
+    if not DB_PATH.is_file():
+        raise HTTPException(404, "Banco de dados não encontrado.")
+    return FileResponse(str(DB_PATH), filename="cs2stats_backup.db", media_type="application/octet-stream")
 
 
 @app.post("/api/steam/decode")
