@@ -1,5 +1,7 @@
 # Prompt de evolução — CS2 Stats Tracker
 
+> **Status de implementação (atualizado):** As fases 1 a 4 foram implementadas no backend com testes automatizados (`21/21` passando via `pytest`). Consulte a seção **Status Atual** no final deste documento para o mapeamento exato de módulos e endpoints.
+
 ## Objetivo
 
 Analise o repositório existente do **CS2 Stats Tracker** e proponha/implemente melhorias que ampliem sua capacidade de analisar o desempenho individual no Counter-Strike 2.
@@ -208,3 +210,22 @@ Ao trabalhar neste repositório:
 6. Ao concluir cada etapa, apresente arquivos alterados, decisões técnicas, testes executados e limitações conhecidas.
 
 **Critério central de sucesso:** cada nova funcionalidade deve transformar dados reais das partidas em informação útil para entender o desempenho e ajudar o jogador a melhorar, sem duplicar o que o projeto já oferece.
+
+---
+
+## Status Atual da Implementação
+
+| Fase / Item | Módulo(s) | Endpoints / Status |
+|---|---|---|
+| Match Review pós-partida | `review.py` | `GET /api/review/{match_id}` — Implementado |
+| Evolução e consistência (5/10/20/50, mediana, desvio, outliers) | `coach.py`, `static/evolution.js` | `GET /api/evolution/stats` — Implementado |
+| Identificação de pontos fracos | `review.py` | `GET /api/insights` — Implementado |
+| Metas pessoais + sugestões automáticas | `goals.py`, `db.py` | `GET/POST/DELETE /api/goals`, `GET /api/goals/suggestions` — Implementado |
+| Desempenho por mapa e heatmaps | `patterns.py` | `GET /api/patterns/meta`, `GET /api/patterns` — Implementado |
+| Revisão de rounds e alertas | `alerts.py`, `replay.py` | `GET /api/alerts`, `GET /api/replay/{replay_id}/{index}` — Implementado |
+| Player Intelligence / AI Coach | `coach.py` | `GET /api/coach` — Implementado |
+| Benchmark competitivo contextualizado | `coach.py` | `GET /api/benchmark` — Implementado |
+| Análise de jogadores recorrentes | `review.py` | `GET /api/players/relations` — Implementado |
+| Análise por sessão | `review.py` | `GET /api/sessions` — Implementado |
+| Batch, cache, deduplicação, exportação, backup/restore e scan de replays | `app.py`, `history.py`, `db.py` | `/api/replays/analyze-batch`, `/api/replays/scan`, `/api/export/csv`, `/api/export/json`, `/api/backup`, `/api/backup/restore` — Implementado |
+| Testes automatizados | `test_engine.py`, `test_history.py`, `test_review.py`, `test_coach.py` | 21 testes passando via `pytest` |

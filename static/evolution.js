@@ -6,6 +6,7 @@ window.EvolutionView = {
     insights: null, goals: [], goalMetrics: {},
     newGoal: { metric: 'adr', label: '', target: 75, op: '>=', window: 10 },
     sessions: [], relations: [], review: null, reviewLoading: false,
+    coach: null, benchmark: null, goalSuggestions: [],
   }),
   async mounted() {
     try {
@@ -15,7 +16,10 @@ window.EvolutionView = {
       this.steamid = data.steamid;
       this.matches = data.matches;
       this.selectLast(0);
-      await Promise.all([this.loadInsights(), this.loadGoals(), this.loadSessions(), this.loadRelations()]);
+      await Promise.all([
+        this.loadInsights(), this.loadGoals(), this.loadSessions(),
+        this.loadRelations(), this.loadCoach(), this.loadBenchmark(),
+      ]);
     } catch (e) {
       this.error = 'Não foi possível carregar o histórico.';
     }
@@ -109,6 +113,18 @@ window.EvolutionView = {
   created() { this.resize = () => this.chart?.resize(); window.addEventListener('resize', this.resize); },
   beforeUnmount() { window.removeEventListener('resize', this.resize); this.chart?.dispose(); },
   methods: {
+    async loadCoach() {
+      try {
+        const res = await fetch('/api/coach');
+        if (res.ok) this.coach = await res.json();
+      } catch (e) { /* silencioso */ }
+    },
+    async loadBenchmark(profile = 'premier_avg') {
+      try {
+        const res = await fetch(`/api/benchmark?profile=${encodeURIComponent(profile)}`);
+        if (res.ok) this.benchmark = await res.json();
+      } catch (e) { /* silencioso */ }
+    },
     draw() {
       const el = this.$refs.chart;
       if (!el) return;

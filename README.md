@@ -20,7 +20,14 @@ Aplicação web local para análise avançada de partidas de **Counter-Strike 2*
   - Gráfico radar de perfil do jogador.
   - Linha do tempo por round (vencedor, kills, plant, economia).
   - Comparação lado a lado entre dois jogadores.
-- **Armazenamento local:** SQLite (`cs2stats.db`) para configurações e cache temporário opcional (com botão de limpar cache). Segredos nunca são expostos no frontend ou nos logs.
+- **Armazenamento local:** SQLite (`cs2stats.db`) para configurações, cache temporário opcional (com botão de limpar cache), histórico permanente de partidas e metas pessoais. Segredos nunca são expostos no frontend ou nos logs.
+- **Inteligência de Desempenho (Fases 1–4):**
+  - **Match Review & Insights (`review.py`):** relatório pós-partida, separação T/CT, detecção de pontos fracos, análise por sessão e relações com outros jogadores recorrentes.
+  - **Metas Pessoais (`goals.py`):** CRUD de metas persistidas no SQLite + sugestões automáticas (`GET /api/goals/suggestions`).
+  - **Padrões & Heatmaps (`patterns.py`):** agregação espacial por mapa a partir dos replays salvos.
+  - **Alertas & Replay 2D (`alerts.py`, `replay.py`):** pontos para revisar (morte isolada, 1ª morte, morte em vantagem numérica, flash vazia, HE sem dano, morte com granada na mão) com busca por timestamp.
+  - **Player Intelligence / Coach (`coach.py`):** diagnóstico explicável (`GET /api/coach`), estatísticas de evolução com mediana/desvio/consistência/outliers (`GET /api/evolution/stats`) e benchmark competitivo contextualizado (`GET /api/benchmark`).
+  - **Operação & Qualidade (`app.py`):** importação em lote (`/api/replays/analyze-batch`), varredura de novos replays (`/api/replays/scan`), exportação CSV/JSON (`/api/export/csv`, `/api/export/json`), backup e restauração do SQLite (`/api/backup`, `/api/backup/restore`).
 
 ## Requisitos (Windows 10/11)
 
@@ -56,16 +63,27 @@ Abra **http://localhost:8000** no navegador.
 cs2-stats/
 ├── app.py                 # Servidor FastAPI e rotas da API
 ├── config.py              # Configurações, .env e detecção de replays
-├── db.py                  # SQLite local (configurações seguras e cache)
+├── db.py                  # SQLite local (configurações seguras, cache e metas)
+├── history.py             # Histórico permanente de partidas (sem duplicação)
 ├── engine.py              # Motor puro de estatísticas e categorias
 ├── parser.py              # Única camada que usa Awpy + extração .bz2
 ├── rating.py              # Rating estimado e Round Swing estimado
+├── replay.py              # Replay 2D e extração de posições/eventos
+├── alerts.py              # Alertas e pontos para revisar por round
+├── patterns.py            # Padrões e heatmaps por mapa
+├── review.py              # Match Review, insights, sessões e relações
+├── goals.py               # Metas pessoais e sugestões automáticas
+├── coach.py               # Player Intelligence, evolução e benchmarks
 ├── steam_integration.py   # Steam Web API + decodificador de share code
 ├── static/
 │   ├── index.html         # Interface Vue 3 + Tailwind + ECharts
 │   ├── app.js             # Lógica do frontend e gráficos
+│   ├── evolution.js       # Aba de evolução e histórico
 │   └── metrics_meta.js    # Explicações (tooltips) em português
-├── test_engine.py         # Testes automatizados (pytest)
+├── test_engine.py         # Testes do motor, parser, steam e API
+├── test_history.py        # Testes de deduplicação do histórico
+├── test_review.py         # Testes de agregação, insights, metas e sessões
+├── test_coach.py          # Testes de evolução, outliers, coach e benchmark
 ├── FORMULAS.md            # Documentação das fórmulas e limitações
 ├── requirements.txt       # Dependências Python
 ├── .env.example           # Exemplo de variáveis de ambiente

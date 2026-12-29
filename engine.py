@@ -838,3 +838,48 @@ def build_profile(a: dict[str, Any], *, rating_t: float | None = None, rating_ct
         "categories": categories,
         "legacy": summarize(a),
     }
+
+
+def compute_round_context_metrics(rounds: list[dict[str, Any]], steamid: str) -> dict[str, Any]:
+    """Calcula métricas contextuais (pistol rounds, eco e save rate) retornando None quando indisponível."""
+    pistol_played = pistol_won = 0
+    lost_rounds = saved_rounds = 0
+    eco_played = eco_won = 0
+    has_economy = False
+
+    for r in rounds:
+        rn = int(r.get("round") or 0)
+        winner = str(r.get("winner") or "").strip().lower()
+        my_side = str(r.get("player_side") or "").strip().lower()
+        survived = r.get("survived")
+        econ = r.get("economy")
+
+        won = bool(winner and my_side and (
+            (winner in ("ct", "counter-terrorist") and my_side in ("ct", "counter-terrorist"))
+            or (winner in ("t", "terrorist") and my_side in ("t", "terrorist"))
+        ))
+
+        if rn in (1, 13):
+            pistol_played += 1
+            if won:
+                pistol_won += 1
+
+        if survived is not None and not won:
+            lost_rounds += 1
+            if survived:
+                saved_rounds += 1
+
+        if econ is not None:
+            has_economy = True
+            if str(econ).lower() in ("eco", "full_eco", "save"):
+                eco_played += 1
+                if won:
+                    eco_won += 1
+
+    return {
+        "pistol_rounds": pistol_played,
+        "pistol_win_rate": round((pistol_won / pistol_played) * 100.0, 1) if pistol_played else None,
+        "save_rate": round((saved_rounds / lost_rounds) * 100.0, 1) if lost_rounds else None,
+        "eco_rounds": eco_played if has_economy else None,
+        "eco_win_rate": round((eco_won / eco_played) * 100.0, 1) if (has_economy and eco_played) else None,
+    }

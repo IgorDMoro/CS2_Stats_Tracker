@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import os
 import tempfile
 from datetime import datetime
@@ -27,6 +28,7 @@ from db import (
     update_settings,
 )
 from alerts import router as alerts_router
+from coach import router as coach_router
 from goals import router as goals_router
 from parser import analyze, sha256_file
 from patterns import router as patterns_router
@@ -43,6 +45,12 @@ from steam_integration import (
 
 STATIC_DIR = BASE_DIR / "static"
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+logger = logging.getLogger("cs2stats")
+
 app = FastAPI(title="CS2 Stats Tracker", version="1.0.0")
 init_db()
 
@@ -51,6 +59,7 @@ app.include_router(patterns_router)
 app.include_router(alerts_router)
 app.include_router(review_router)
 app.include_router(goals_router)
+app.include_router(coach_router)
 
 if STATIC_DIR.is_dir():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -133,6 +142,14 @@ def _analyze_with_cache(
     )
     result["from_cache"] = False
     result["replay_id"] = digest
+    result["data_quality"] = {
+        "has_players": bool(result.get("players")),
+        "has_rounds": bool(result.get("rounds")),
+        "has_map": bool(result.get("map")),
+        "has_score": bool(result.get("score")),
+        "replay_saved": rpath.is_file(),
+    }
+    logger.info("Demo analisada: source=%s map=%s replay_id=%s", source_name, result.get("map"), digest[:12])
     _save_history(result, digest, source_name, played_at)
     if cache_enabled and cache_key:
         set_cached_match(cache_key, result, filename=source_name)
@@ -377,6 +394,55 @@ def api_backup_db():
     if not DB_PATH.is_file():
         raise HTTPException(404, "Banco de dados não encontrado.")
     return FileResponse(str(DB_PATH), filename="cs2stats_backup.db", media_type="application/octet-stream")
+
+
+@app.post("/api/backup/restore")
+def api_restore_db(file: UploadFile):
+    """Restaura um backup SQLite validando o cabeçalho antes de substituir."""
+    data = file.file.read()
+    if len(data) < 100 or not data.startswith(b"SQLite format 3\x00"):
+        raise HTTPException(400, "Arquivo inválido: não é um banco de dados SQLite válido.")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Backup excede o limite de tamanho permitido.")
+    tmp_path = DB_PATH.with_suffix(".restore.tmp")
+    tmp_path.write_bytes(data)
+    tmp_path.replace(DB_PATH)
+    init_db()
+    return {"restored": True, "size_bytes": len(data)}
+
+
+@app.get("/api/replays/scan")
+def api_scan_replays():
+    """Detecta demos na pasta configurada que ainda não estão no histórico."""
+    raw = get_raw_settings()
+    replays_dir = Path(raw.get("replays_dir", ""))
+    if not replays_dir.is_dir():
+        return {"exists": False, "directory": str(replays_dir), "new_files": [], "total_files": 0}
+    sid = str(raw.get("steam_id64") or "").strip()
+    known_sources = {str(m.get("source") or "") for m in (list_matches(sid) if sid else [])}
+    all_files = []
+    new_files = []
+    for entry in replays_dir.iterdir():
+        if not entry.is_file():
+            continue
+        low = entry.name.lower()
+        if not (low.endswith(".dem") or low.endswith(".bz2")):
+            continue
+        all_files.append(entry.name)
+        if entry.name not in known_sources:
+            stat = entry.stat()
+            new_files.append({
+                "filename": entry.name,
+                "size_mb": round(stat.st_size / (1024 * 1024), 1),
+                "modified_at": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M"),
+            })
+    return {
+        "exists": True,
+        "directory": str(replays_dir),
+        "total_files": len(all_files),
+        "new_count": len(new_files),
+        "new_files": new_files,
+    }
 
 
 @app.post("/api/steam/decode")

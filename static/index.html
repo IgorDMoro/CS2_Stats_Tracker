@@ -1129,9 +1129,12 @@
                 class="bg-bg border border-border rounded px-3 py-1.5 text-sm text-white">
                 <option value="all">Todos ({{ alertsData?.total ?? 0 }})</option>
                 <option value="isolated_death">Morte isolada ({{ alertsData?.summary?.isolated_death ?? 0 }})</option>
+                <option value="opening_death">1ª morte do round ({{ alertsData?.summary?.opening_death ?? 0 }})</option>
+                <option value="man_advantage_death">Morte em vantagem ({{ alertsData?.summary?.man_advantage_death ?? 0 }})</option>
                 <option value="grenade_death">Morte com granada ({{ alertsData?.summary?.grenade_death ?? 0 }})</option>
                 <option value="empty_flash">Flash sem cegar ({{ alertsData?.summary?.empty_flash ?? 0 }})</option>
                 <option value="zero_dmg_he">HE sem dano ({{ alertsData?.summary?.zero_dmg_he ?? 0 }})</option>
+                <option value="lost_clutch">Clutch perdido ({{ alertsData?.summary?.lost_clutch ?? 0 }})</option>
               </select>
             </div>
 
@@ -1184,6 +1187,18 @@
               <p class="text-[11px] text-muted">HE sem dano</p>
               <p class="text-2xl font-bold tabular-nums text-orange-300 mt-0.5">{{ alertsData.summary.zero_dmg_he }}</p>
             </button>
+          </div>
+
+          <div v-if="alertsData?.clutch_summary"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-bg/60 px-4 py-2.5 text-xs">
+            <span class="text-muted">Clutches na partida</span>
+            <div class="flex items-center gap-4 tabular-nums">
+              <span class="text-pos font-semibold">Vencidos: {{ alertsData.clutch_summary.won }}</span>
+              <span class="text-neg font-semibold">Perdidos: {{ alertsData.clutch_summary.lost }}</span>
+              <span class="text-white font-semibold">
+                Aproveitamento: {{ alertsData.clutch_summary.win_rate !== null ? alertsData.clutch_summary.win_rate + '%' : 'N/D' }}
+              </span>
+            </div>
           </div>
 
           <!-- Lista de pontos para revisar -->

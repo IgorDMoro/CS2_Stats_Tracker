@@ -31,6 +31,7 @@ ALERT_LABELS = {
     "empty_flash": "Flash sem cegar inimigo",
     "zero_dmg_he": "HE sem dano",
     "grenade_death": "Morte com granada na mão",
+    "lost_clutch": "Clutch perdido",
 }
 
 
@@ -115,6 +116,7 @@ def get_alerts(
         "flashes_empty": 0,
         "enemy_blinds": 0,
         "team_blinds": 0,
+        "blind_duration_s": 0.0,
         "hes_thrown": 0,
         "hes_zero_dmg": 0,
         "he_enemy_dmg": 0,
@@ -241,6 +243,9 @@ def get_alerts(
             utility_summary["flashes_thrown"] += 1
             utility_summary["enemy_blinds"] += eb
             utility_summary["team_blinds"] += tb
+            utility_summary["blind_duration_s"] = round(
+                utility_summary["blind_duration_s"] + float(fl.get("blind_duration") or fl.get("duration") or 0.0), 2
+            )
             if eb == 0:
                 utility_summary["flashes_empty"] += 1
                 ft = float(fl.get("t") or 0.0)
@@ -297,6 +302,71 @@ def get_alerts(
 
     items.sort(key=lambda x: (x["round"], x["t"]))
 
+    # 4) Clutch perdido (último vivo do lado perdedor contra >=1 inimigo vivo)
+    def _norm_side(val: str | None) -> str:
+        s = str(val or "").strip().lower()
+        if s in ("ct", "counter-terrorist", "counterterrorist"):
+            return "CT"
+        if s in ("t", "terrorist"):
+            return "T"
+        return ""
+
+    clutch_summary = {"won": 0, "lost": 0, "total": 0, "win_rate": None}
+    for r in rounds:
+        winner = _norm_side(r.get("winner"))
+        if winner not in ("T", "CT"):
+            continue
+        frames = r.get("frames") or []
+        if not frames:
+            continue
+        rn = r.get("round")
+        seen_won = set()
+        seen_lost = set()
+        for f in frames:
+            ps = f.get("players") or []
+            alive_t = [p for p in ps if _norm_side(p.get("side")) == "T" and (p.get("hp") or 0) > 0]
+            alive_ct = [p for p in ps if _norm_side(p.get("side")) == "CT" and (p.get("hp") or 0) > 0]
+            # Clutch vencido (último vivo do lado vencedor contra >=1 inimigo vivo)
+            winner_alive = alive_t if winner == "T" else alive_ct
+            w_opp_alive = alive_ct if winner == "T" else alive_t
+            if len(winner_alive) == 1 and len(w_opp_alive) >= 1:
+                wp = winner_alive[0]
+                wpid = str(wp.get("id") or "")
+                if match_player(wpid) and wpid not in seen_won:
+                    seen_won.add(wpid)
+                    clutch_summary["won"] += 1
+            # Clutch perdido (último vivo do lado perdedor contra >=1 inimigo vivo)
+            loser_alive = alive_t if winner == "CT" else alive_ct
+            opp_alive = alive_ct if winner == "CT" else alive_t
+            if len(loser_alive) == 1 and len(opp_alive) >= 1:
+                lp = loser_alive[0]
+                lpid = str(lp.get("id") or "")
+                if match_player(lpid) and lpid not in seen_lost:
+                    seen_lost.add(lpid)
+                    clutch_summary["lost"] += 1
+                    ft = float(f.get("t") or 0.0)
+                    items.append({
+                        "type": "lost_clutch",
+                        "label": ALERT_LABELS["lost_clutch"],
+                        "round": rn,
+                        "t": round(ft, 1),
+                        "seek_t": round(max(0.0, ft - 2.0), 1),
+                        "player_id": lpid,
+                        "player_name": lp.get("name") or "?",
+                        "side": _norm_side(lp.get("side")),
+                        "reason": (
+                            f"Último vivo do seu time em situação 1v{len(opp_alive)} em round perdido. "
+                            "Revise o posicionamento, uso de utilitário e tempo de bomba."
+                        ),
+                    })
+                    summary["lost_clutch"] += 1
+
+    clutch_summary["total"] = clutch_summary["won"] + clutch_summary["lost"]
+    if clutch_summary["total"] > 0:
+        clutch_summary["win_rate"] = round((clutch_summary["won"] / clutch_summary["total"]) * 100.0, 1)
+
+    items.sort(key=lambda x: (x["round"], x["t"]))
+
     players = [
         {"id": pid, "name": name}
         for pid, name in sorted(players_map.items(), key=lambda kv: kv[1].lower())
@@ -311,6 +381,7 @@ def get_alerts(
         "has_detailed_events": has_detailed_events,
         "players": players,
         "summary": summary,
+        "clutch_summary": clutch_summary,
         "utility_summary": utility_summary,
         "total": len(items),
         "items": items,

@@ -67,6 +67,24 @@ def _evaluate_goal(goal: dict[str, Any], history: list[dict[str, Any]]) -> dict[
     }
 
 
+@router.get("/api/goals/suggestions")
+def suggest_goals(min_matches: int = 5):
+    """Sugere metas automáticas com base nos pontos fracos detectados."""
+    from review import _aggregate_utility_from_replays, _build_weaknesses
+
+    raw = get_raw_settings()
+    sid = (raw.get("steam_id64") or "").strip()
+    if not sid:
+        return {"steamid": "", "suggestions": []}
+    history = list_matches(sid)
+    agg_all = _aggregate_stats(history, "all")
+    agg_t = _aggregate_stats(history, "T")
+    agg_ct = _aggregate_stats(history, "CT")
+    util = _aggregate_utility_from_replays(sid)
+    _, suggested = _build_weaknesses(agg_all, agg_t, agg_ct, util, min_matches)
+    return {"steamid": sid, "matches_analyzed": len(history), "suggestions": suggested}
+
+
 @router.get("/api/goals")
 def list_goals():
     init_db()
